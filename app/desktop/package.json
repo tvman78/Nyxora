@@ -25,19 +25,49 @@
     "productName": "Nyxora",
     "copyright": "Tv Man",
     "publish": [
-      { "provider": "github", "owner": "tvman78", "repo": "Nyxora", "releaseType": "release" }
+      {
+        "provider": "github",
+        "owner": "tvman78",
+        "repo": "Nyxora",
+        "releaseType": "release"
+      }
     ],
-    "directories": { "output": "../../release", "buildResources": "build" },
-    "files": ["main.cjs", "preload.cjs", "updater.cjs", "icon.png", "package.json"],
+    "directories": {
+      "output": "../../release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "updater.cjs",
+      "icon.png",
+      "package.json"
+    ],
     "extraResources": [
-      { "from": "../../build/runtime", "to": "runtime", "filter": ["**/*"] },
-      { "from": "../web", "to": "web" }
+      {
+        "from": "../../build/runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../web",
+        "to": "web"
+      }
     ],
     "asar": true,
     "compression": "maximum",
     "win": {
       "icon": "icon.png",
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Nyxora-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -48,6 +78,9 @@
       "shortcutName": "Nyxora",
       "deleteAppDataOnUninstall": false
     },
-    "mac": { "icon": "icon.png", "category": "public.app-category.music" }
+    "mac": {
+      "icon": "icon.png",
+      "category": "public.app-category.music"
+    }
   }
 }
