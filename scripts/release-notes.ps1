@@ -11,4 +11,5 @@ $lines += @("", "## Install", "",
     "For studio-grade AI separation, click **Quality Pack not installed** in the top bar and press **Install** (free, about 3 GB, downloaded once).",
     "",
     "Windows SmartScreen may warn because the installer is not code-signed: choose **More info > Run anyway**.")
-$lines | Set-Content $Out -Encoding utf8
+# UTF-8 without BOM: a BOM breaks the first Markdown heading on GitHub.
+[IO.File]::WriteAllLines($Out, [string[]]$lines, (New-Object System.Text.UTF8Encoding $false))
