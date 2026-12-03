@@ -21,7 +21,9 @@ log = get("qualitypack")
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PACKAGES = ["demucs>=4.0.1", "audio-separator[gpu]>=0.30", "audioread>=3.0"]
 # Intel Macs top out at PyTorch 2.2, while audio-separator (RoFormer/MDX/VR) needs 2.3+: Demucs only there.
-PACKAGES_DEMUCS_ONLY = ["demucs>=4.0.1", "audioread>=3.0"]
+# Demucs 4.1 needs sphn>=0.1.12, which has no Intel Mac wheel (it would need a Rust compiler), so use 4.0.1:
+# same models, same apply/pretrained API.
+PACKAGES_DEMUCS_ONLY = ["demucs==4.0.1", "torchaudio", "numpy<2", "audioread>=3.0"]
 
 
 def demucs_only() -> bool:
