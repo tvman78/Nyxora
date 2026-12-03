@@ -76,8 +76,8 @@ The UI only shows the outcome (for example "vocals: empty, not written") when it
 | Model | Time | Peak VRAM | Notes |
 | --- | --- | --- | --- |
 | htdemucs (Fast) | 5 s | 0.6 GB | 4 stems |
-| htdemucs_6s | ~15 s | 0.7 GB | 6 stems; silent stems (e.g. no piano) are detected and skipped |
-| Kim Vocal 2 (MDX) | ~20 s | ONNX | light |
+| htdemucs_6s | 79 s (first run, includes model download) | 0.7 GB | 6 stems; silent stems (e.g. no piano) are detected and skipped |
+| Kim Vocal 2 (MDX) | 38 s (includes model load) | ONNX | light |
 | MelBand RoFormer (Balanced) | ~114 s (3.8x) | 1.9 GB | vocals + instrumental reconstruct the mix to -146 dB |
 | BS-RoFormer | ~111 s (3.7x) | 1.6 GB | same, lossless |
 | De-reverb (VR) | ~9 s (0.3x) | 1.1 GB | |
