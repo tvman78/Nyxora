@@ -39,7 +39,11 @@ async function startEngine() {
   const env = { ...process.env, NYXORA_TOKEN: token, PYTHONNOUSERSITE: "1", PYTHONUTF8: "1" };
   delete env.PYTHONPATH;
   delete env.PYTHONHOME;
-  if (app.isPackaged) env.NYXORA_WEB = path.join(process.resourcesPath, "web");
+  if (app.isPackaged) {
+    env.NYXORA_WEB = path.join(process.resourcesPath, "web");
+    // Never write .pyc files inside the (signed) app bundle; the runtime ships pre-compiled.
+    if (process.platform === "darwin") env.PYTHONDONTWRITEBYTECODE = "1";
+  }
   engine = spawn(cmd, args, { env, windowsHide: true });
   const logFile = path.join(app.getPath("userData"), "engine-start.log");
   const log = fs.createWriteStream(logFile, { flags: "w" });

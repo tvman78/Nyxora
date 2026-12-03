@@ -1,0 +1,73 @@
+# Builds and tests Nyxora for macOS (Apple silicon and Intel) on GitHub's Macs and attaches the DMGs to the release.
+name: Build macOS
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the DMGs to (leave empty to only build and test)"
+        required: false
+permissions:
+  contents: write
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64, triple: aarch64-apple-darwin }
+          - { runner: macos-15-intel, arch: x64, triple: x86_64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG || github.sha }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/desktop/package-lock.json }
+
+      - name: Build engine runtime
+        run: bash scripts/build-runtime-mac.sh ${{ matrix.triple }}
+
+      - name: Engine tests (bundled runtime)
+        run: |
+          build/runtime/bin/python3 -m pip install --target build/testdeps pytest httpx
+          PYTHONPATH=build/testdeps build/runtime/bin/python3 -m pytest -q engine/tests -p no:cacheprovider
+
+      - name: Quality Pack install and real separation
+        # Intel Macs only get PyTorch 2.2; report problems there without blocking the DMG.
+        continue-on-error: ${{ matrix.arch == 'x64' }}
+        run: build/runtime/bin/python3 scripts/ci_verify_quality_pack.py
+
+      - name: Build DMG
+        working-directory: app/desktop
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+        run: |
+          npm ci
+          npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+
+      - name: Smoke test the packaged app's engine
+        run: |
+          APP=$(ls -d release/mac*/Nyxora.app | head -1)
+          RES="$APP/Contents/Resources"
+          NYXORA_WEB="$RES/web" NYXORA_TOKEN=ci PYTHONDONTWRITEBYTECODE=1 "$RES/runtime/bin/python3" -I -m nyxora serve --port 47890 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:47890/api/health && break; sleep 1; done
+          curl -fs -H "x-nyxora-token: ci" http://127.0.0.1:47890/api/info | head -c 400; echo
+          curl -fs http://127.0.0.1:47890/ | grep -q "Nyxora"
+          codesign --verify --deep --verbose=2 "$APP" || echo "::warning::bundle signature check reported issues"
+          kill %1
+
+      - name: Upload to release
+        if: env.TAG != ''
+        run: gh release upload "$TAG" release/Nyxora-*.dmg --clobber -R "$GITHUB_REPOSITORY"
+
+      - name: Keep DMG as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nyxora-macos-${{ matrix.arch }}
+          path: release/Nyxora-*.dmg
+          retention-days: 7
