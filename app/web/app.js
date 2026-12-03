@@ -1,0 +1,388 @@
+"use strict";
+const TOKEN = window.NYXORA_TOKEN;
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const shell = window.nyxoraShell || null; // provided by the desktop shell (Electron preload)
+
+const STEMS = {
+  vocals: ["vocals", "instrumental"],
+  speech: ["speech", "background"],
+  stems: ["vocals", "drums", "bass", "guitar", "piano", "other", "instrumental"],
+  tools: ["mix"],
+};
+const POST_NUM = ["bass_db", "speed", "reverb_mix", "reverb_decay", "denoise", "normalize_target"];
+const POST_BOOL = ["keep_pitch", "dereverb", "residual_cleanup", "trim_silence", "remove_silence"];
+
+let info = null, settings = null, presetName = "custom";
+let files = [], selected = null, jobs = [], paused = false;
+
+async function api(path, opts = {}) {
+  const headers = { "x-nyxora-token": TOKEN, ...(opts.body && !(opts.body instanceof FormData) ? { "content-type": "application/json" } : {}) };
+  const res = await fetch(path, { ...opts, headers, body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { msg = (await res.json()).detail || msg; } catch { }
+    throw new Error(msg);
+  }
+  return (res.headers.get("content-type") || "").includes("json") ? res.json() : res.text();
+}
+const media = (url) => `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(TOKEN)}`;
+
+function toast(msg, ms = 2600) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), ms);
+}
+const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+// ---------------------------------------------------------------- i18n
+function applyLang() {
+  $$("[data-i18n]").forEach((el) => {
+    if (!el.dataset.en) el.dataset.en = el.textContent;
+    el.textContent = t(el.dataset.i18n, el.dataset.en);
+  });
+  document.documentElement.lang = localStorage.getItem("nyx-lang") || "en";
+  renderStems(); renderJobs(); renderAbButtons();
+  $("#btnPause").textContent = paused ? t("resume", "Resume") : t("pause", "Pause");
+}
+
+// ---------------------------------------------------------------- settings UI
+function renderPresets() {
+  const box = $("#presets");
+  box.innerHTML = "";
+  for (const [id, p] of Object.entries(info.presets)) {
+    const b = document.createElement("button");
+    b.textContent = p.label;
+    b.classList.toggle("on", id === presetName);
+    b.onclick = () => applyPreset(id);
+    box.appendChild(b);
+  }
+}
+
+function applyPreset(id) {
+  presetName = id;
+  const p = structuredClone(info.presets[id].settings);
+  const base = structuredClone(info.defaults);
+  settings = { ...base, ...p, post: { ...base.post, ...(p.post || {}) }, export: { ...base.export, ...(p.export || {}) }, output_dir: settings.output_dir, naming: settings.naming, preset: id };
+  syncControls();
+  renderPresets();
+}
+
+function markCustom() {
+  if (presetName !== "custom") { presetName = "custom"; settings.preset = "custom"; renderPresets(); }
+}
+
+function renderStems() {
+  if (!settings) return;
+  const box = $("#stems");
+  box.innerHTML = "";
+  for (const s of STEMS[settings.workflow]) {
+    if (settings.workflow === "tools") break;
+    const l = document.createElement("label");
+    l.className = "check";
+    l.innerHTML = `<input type="checkbox" ${settings.stems.includes(s) ? "checked" : ""}><span>${t(s, s)}</span>`;
+    l.querySelector("input").onchange = (e) => {
+      settings.stems = e.target.checked ? [...new Set([...settings.stems, s])] : settings.stems.filter((x) => x !== s);
+      markCustom();
+    };
+    box.appendChild(l);
+  }
+}
+
+function syncControls() {
+  $$("#workflow button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.workflow));
+  $$("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.mode));
+  $("#mode").style.display = settings.workflow === "tools" ? "none" : "";
+  const valid = STEMS[settings.workflow];
+  settings.stems = (settings.stems || []).filter((s) => valid.includes(s));
+  if (!settings.stems.length) settings.stems = settings.workflow === "tools" ? ["mix"] : valid.slice(0, 2);
+  renderStems();
+  for (const k of POST_NUM) { const el = $("#" + k); el.value = settings.post[k]; showVal(el); }
+  for (const k of POST_BOOL) $("#" + k).checked = !!settings.post[k];
+  $("#normalize").value = settings.post.normalize;
+  $("#format").value = settings.export.format;
+  $("#bit_depth").value = String(settings.export.bit_depth);
+  $("#sample_rate").value = String(settings.export.sample_rate);
+  $("#naming").value = settings.naming;
+  $("#output_dir").value = settings.output_dir || info.output_dir;
+  $("#skip_empty").checked = settings.skip_empty;
+  updateNaming();
+}
+
+function showVal(el) {
+  const out = el.parentElement.querySelector("output");
+  if (!out) return;
+  const v = parseFloat(el.value);
+  out.textContent = el.id === "speed" ? `${v.toFixed(2)}×` : el.id === "bass_db" ? `+${v} dB` : el.id.startsWith("reverb_decay") ? `${v}s` : v === 0 ? t("off", "Off") : Math.round(v * 100) + "%";
+}
+
+let namingTimer;
+function updateNaming() {
+  clearTimeout(namingTimer);
+  namingTimer = setTimeout(async () => {
+    const r = await api("/api/naming/preview", { method: "POST", body: { template: $("#naming").value } });
+    $("#namingEx").textContent = (r.valid ? "→ " : "⚠ {" + r.unknown.join("}, {") + "} · ") + r.example + "." + settings.export.format.replace("alac", "m4a");
+    $("#namingEx").title = "{" + info.naming_variables.join("} {") + "}";
+  }, 200);
+}
+
+function bindControls() {
+  $$("#workflow button").forEach((b) => (b.onclick = () => { settings.workflow = b.dataset.v; markCustom(); syncControls(); }));
+  $$("#mode button").forEach((b) => (b.onclick = () => { settings.mode = b.dataset.v; markCustom(); syncControls(); }));
+  for (const k of POST_NUM) $("#" + k).oninput = (e) => { settings.post[k] = parseFloat(e.target.value); showVal(e.target); markCustom(); };
+  for (const k of POST_BOOL) $("#" + k).onchange = (e) => { settings.post[k] = e.target.checked; markCustom(); };
+  $("#normalize").onchange = (e) => {
+    settings.post.normalize = e.target.value;
+    settings.post.normalize_target = e.target.value === "peak" ? -1 : -14;
+    $("#normalize_target").value = settings.post.normalize_target;
+    markCustom();
+  };
+  $("#format").innerHTML = info.formats.map((f) => `<option value="${f}">${f.toUpperCase()}</option>`).join("");
+  $("#format").onchange = (e) => { settings.export.format = e.target.value; updateNaming(); };
+  $("#bit_depth").onchange = (e) => (settings.export.bit_depth = e.target.value);
+  $("#sample_rate").onchange = (e) => (settings.export.sample_rate = e.target.value === "source" ? "source" : parseInt(e.target.value, 10));
+  $("#naming").oninput = (e) => { settings.naming = e.target.value; updateNaming(); };
+  $("#output_dir").onchange = (e) => (settings.output_dir = e.target.value.trim() || null);
+  $("#skip_empty").onchange = (e) => (settings.skip_empty = e.target.checked);
+}
+
+// ---------------------------------------------------------------- files
+async function addFiles(list) {
+  for (const f of list) {
+    let path = shell && shell.pathFor ? shell.pathFor(f) : null;
+    try {
+      if (!path) {
+        toast(`${t("uploading", "Uploading")} ${f.name}…`);
+        const fd = new FormData();
+        fd.append("file", f, f.name);
+        path = (await api("/api/upload", { method: "POST", body: fd })).path;
+      }
+      const meta = await api("/api/probe", { method: "POST", body: { source: path } });
+      files.push({ path, name: f.name, ...meta });
+      if (!selected) selected = path;
+    } catch (e) { toast(`${f.name}: ${e.message}`, 5000); }
+  }
+  renderFiles();
+}
+
+function renderFiles() {
+  const ul = $("#files");
+  ul.innerHTML = "";
+  for (const f of files) {
+    const li = document.createElement("li");
+    li.classList.toggle("sel", f.path === selected);
+    const bits = (f.subtype || "").replace("PCM_", "") + (f.subtype?.startsWith("PCM") ? "-bit" : "");
+    li.innerHTML = `<span>${escapeHtml(f.name)}</span><span class="meta">${fmtTime(f.duration)} · ${(f.sr / 1000).toFixed(1)} kHz · ${bits} · ${f.channels}ch <button class="ghost" title="Remove">✕</button></span>`;
+    li.onclick = () => { selected = f.path; renderFiles(); };
+    li.querySelector("button").onclick = (e) => { e.stopPropagation(); files = files.filter((x) => x !== f); if (selected === f.path) selected = files[0]?.path || null; renderFiles(); };
+    ul.appendChild(li);
+  }
+}
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function bindDrop() {
+  const drop = $("#drop");
+  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", (e) => addFiles([...e.dataTransfer.files]));
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => { e.preventDefault(); if (!drop.contains(e.target)) addFiles([...e.dataTransfer.files]); });
+  $("#picker").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
+  $("#btnQueue").onclick = async () => {
+    if (!files.length) return toast(t("no_files", "Add a file first"));
+    try {
+      await api("/api/jobs", { method: "POST", body: { sources: files.map((f) => f.path), settings, preset: "custom" } });
+      toast(`${files.length} ${t("added", "added to the queue")}`);
+    } catch (e) { toast(e.message, 5000); }
+  };
+}
+
+// ---------------------------------------------------------------- queue
+function renderJobs() {
+  const ul = $("#jobs");
+  if (!ul) return;
+  ul.innerHTML = "";
+  for (const j of jobs) {
+    const li = document.createElement("li");
+    li.className = `job ${j.state}`;
+    li.draggable = j.state === "queued";
+    li.dataset.id = j.id;
+    const eta = j.state === "running" && j.eta != null ? ` · ${t("eta", "left")} ${fmtTime(j.eta)}` : "";
+    const outs = (j.result?.outputs || []).map((o) => o.skipped
+      ? `<li class="skip">${t(o.stem, o.stem)}: ${t("empty", "empty, not written")}</li>`
+      : `<li title="${escapeHtml(o.path)}">${t(o.stem, o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</li>`).join("");
+    const notes = (j.result?.notes || []).map((n) => `<div class="note">${escapeHtml(n)}</div>`).join("");
+    const active = j.state === "queued" || j.state === "running";
+    li.innerHTML = `
+      <div class="jt"><b title="${escapeHtml(j.source)}">${escapeHtml(j.name)}</b>
+        <span class="acts">
+          ${j.state === "queued" ? `<button data-a="up">↑</button><button data-a="down">↓</button>` : ""}
+          ${active ? `<button data-a="cancel">✕</button>` : `<button data-a="remove" class="ghost">🗑</button>`}
+        </span></div>
+      <div class="bar"><i style="width:${(j.progress * 100).toFixed(1)}%"></i></div>
+      <div class="st"><span>${t(j.state, j.state)}${j.state === "running" ? " · " + escapeHtml(j.message || "") : ""}</span><span>${Math.round(j.progress * 100)}%${eta}</span></div>
+      ${outs ? `<ul class="out">${outs}</ul>` : ""}${notes}
+      ${j.error ? `<div class="err">${escapeHtml(j.error)}</div>` : ""}`;
+    li.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => jobAction(j.id, b.dataset.a)));
+    li.addEventListener("dragstart", () => li.classList.add("dragging"));
+    li.addEventListener("dragend", async () => {
+      li.classList.remove("dragging");
+      await api("/api/jobs/reorder", { method: "POST", body: { order: $$("#jobs .job").map((x) => x.dataset.id) } });
+    });
+    ul.appendChild(li);
+  }
+}
+
+function bindQueue() {
+  const ul = $("#jobs");
+  ul.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    const dragging = $(".job.dragging");
+    if (!dragging) return;
+    const after = [...ul.querySelectorAll(".job:not(.dragging)")].find((el) => e.clientY < el.getBoundingClientRect().top + el.offsetHeight / 2);
+    after ? ul.insertBefore(dragging, after) : ul.appendChild(dragging);
+  });
+  $("#btnPause").onclick = () => api(paused ? "/api/queue/resume" : "/api/queue/pause", { method: "POST" });
+  $("#btnClear").onclick = () => api("/api/jobs/clear", { method: "POST" });
+}
+
+async function jobAction(id, a) {
+  if (a === "cancel") await api(`/api/jobs/${id}/cancel`, { method: "POST" });
+  if (a === "remove") await api(`/api/jobs/${id}`, { method: "DELETE" });
+  if (a === "up" || a === "down") await api(`/api/jobs/${id}/move`, { method: "POST", body: { delta: a === "up" ? -1 : 1 } });
+  if (a === "remove") { jobs = jobs.filter((j) => j.id !== id); renderJobs(); }
+}
+
+function connectEvents() {
+  const ws = new WebSocket(`ws://${location.host}/api/events?token=${encodeURIComponent(TOKEN)}`);
+  ws.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    paused = ev.paused;
+    $("#btnPause").textContent = paused ? t("resume", "Resume") : t("pause", "Pause");
+    if (ev.type === "list") jobs = ev.jobs;
+    else if (ev.job) {
+      const i = jobs.findIndex((j) => j.id === ev.job.id);
+      if (ev.type === "removed") { if (i >= 0) jobs.splice(i, 1); }
+      else if (i >= 0) jobs[i] = ev.job; else jobs.push(ev.job);
+    }
+    if (!$(".job.dragging")) renderJobs();
+  };
+  ws.onclose = () => setTimeout(connectEvents, 1500);
+}
+
+// ---------------------------------------------------------------- A/B preview
+let ab = { players: {}, active: "original", playing: false };
+function stopAb() { Object.values(ab.players).forEach((a) => { a.pause(); a.src = ""; }); ab = { players: {}, active: "original", playing: false }; }
+
+async function renderPreview() {
+  if (!selected) return toast(t("select_file", "Select a file to preview"));
+  const start = parseFloat($("#abStart").value) || 0;
+  const end = parseFloat($("#abEnd").value) || start + 20;
+  $("#abInfo").textContent = t("rendering", "Rendering preview…");
+  $("#btnPreview").disabled = true;
+  try {
+    const r = await api("/api/preview", { method: "POST", body: { source: selected, start, end, settings, preset: "custom" } });
+    stopAb();
+    for (const [stem, url] of Object.entries(r.urls)) {
+      const a = new Audio(media(url));
+      a.preload = "auto";
+      a.muted = stem !== "original";
+      ab.players[stem] = a;
+    }
+    const lead = ab.players.original;
+    lead.ontimeupdate = () => {
+      $("#abSeek").value = lead.duration ? (lead.currentTime / lead.duration) * 1000 : 0;
+      $("#abTime").textContent = `${fmtTime(r.start + lead.currentTime)} / ${fmtTime(r.end)}`;
+      for (const a of Object.values(ab.players)) if (a !== lead && Math.abs(a.currentTime - lead.currentTime) > 0.04) a.currentTime = lead.currentTime;
+    };
+    lead.onended = () => { ab.playing = false; $("#abPlay").textContent = "▶"; };
+    const notes = r.notes.join(" ");
+    const empties = Object.entries(r.checks).filter(([, c]) => c.empty).map(([s]) => t(s, s));
+    $("#abInfo").textContent = `${r.model} · ${fmtTime(r.start)}–${fmtTime(r.end)}${empties.length ? " · " + empties.join(", ") + ": " + t("empty", "empty") : ""} ${notes}`;
+    renderAbButtons();
+  } catch (e) { $("#abInfo").textContent = e.message; }
+  $("#btnPreview").disabled = false;
+}
+
+function renderAbButtons() {
+  const box = $("#abButtons");
+  if (!box) return;
+  box.innerHTML = "";
+  Object.keys(ab.players).forEach((stem, i) => {
+    const b = document.createElement("button");
+    b.innerHTML = `${t(stem, stem)}<kbd>${i + 1}</kbd>`;
+    b.classList.toggle("on", stem === ab.active);
+    b.onclick = () => switchAb(stem);
+    box.appendChild(b);
+  });
+}
+
+function switchAb(stem) {
+  if (!ab.players[stem]) return;
+  ab.active = stem;
+  for (const [s, a] of Object.entries(ab.players)) a.muted = s !== stem; // all play in sync: switching is instant
+  renderAbButtons();
+}
+
+function toggleAb() {
+  const players = Object.values(ab.players);
+  if (!players.length) return;
+  ab.playing = !ab.playing;
+  const t0 = ab.players.original.currentTime;
+  players.forEach((a) => { a.currentTime = t0; ab.playing ? a.play() : a.pause(); });
+  $("#abPlay").textContent = ab.playing ? "❚❚" : "▶";
+}
+
+function bindAb() {
+  $("#btnPreview").onclick = renderPreview;
+  $("#abPlay").onclick = toggleAb;
+  $("#abSeek").oninput = (e) => {
+    const lead = ab.players.original;
+    if (!lead?.duration) return;
+    const tm = (e.target.value / 1000) * lead.duration;
+    Object.values(ab.players).forEach((a) => (a.currentTime = tm));
+  };
+  document.addEventListener("keydown", (e) => {
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+    if (e.code === "Space" && Object.keys(ab.players).length) { e.preventDefault(); toggleAb(); }
+    const n = parseInt(e.key, 10);
+    if (n >= 1) switchAb(Object.keys(ab.players)[n - 1]);
+  });
+}
+
+// ---------------------------------------------------------------- logs
+function bindLogs() {
+  const dlg = $("#logDlg");
+  $("#btnLogs").onclick = async () => { $("#logText").textContent = await api("/api/logs"); $("#logMsg").textContent = ""; dlg.showModal(); };
+  $("#logClose").onclick = () => dlg.close();
+  $("#logCopy").onclick = async () => {
+    const text = await api("/api/logs");
+    try { await navigator.clipboard.writeText(text); } catch {
+      const r = document.createRange(); r.selectNodeContents($("#logText")); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy");
+    }
+    $("#logMsg").textContent = t("copied", "Copied to clipboard");
+  };
+  $("#logSave").onclick = async () => { const r = await api("/api/logs/export", { method: "POST" }); $("#logMsg").textContent = `${t("saved_to", "Saved to")} ${r.path}`; };
+}
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  info = await api("/api/info");
+  settings = structuredClone(info.defaults);
+  const hw = info.hardware.best;
+  const hwEl = $("#hw");
+  hwEl.textContent = hw.kind === "cpu" ? `CPU · ${info.hardware.cpu_threads} threads` : `${hw.kind.toUpperCase()} · ${hw.name}`;
+  hwEl.classList.toggle("gpu", hw.kind !== "cpu");
+  const neural = info.models.filter((m) => m.backend !== "builtin" && m.available).length;
+  const qp = $("#qp");
+  qp.textContent = neural ? `${neural} AI models` : t("qp_missing", "Quality Pack not installed");
+  qp.classList.toggle("warn", !neural);
+  qp.title = info.models.map((m) => `${m.available ? "✓" : "·"} ${m.id} — ${m.description}`).join("\n");
+  $("#lang").value = localStorage.getItem("nyx-lang") || "en";
+  $("#lang").onchange = (e) => { localStorage.setItem("nyx-lang", e.target.value); applyLang(); };
+  bindControls(); bindDrop(); bindQueue(); bindAb(); bindLogs();
+  renderPresets(); syncControls(); applyLang(); connectEvents();
+}
+boot().catch((e) => { document.body.insertAdjacentHTML("afterbegin", `<p style="color:#ff5c7a;padding:20px">Engine not reachable: ${escapeHtml(e.message)}</p>`); });

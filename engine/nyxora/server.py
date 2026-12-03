@@ -1,0 +1,286 @@
+"""Local engine API (FastAPI) used by the desktop shell and the web UI.
+
+Silent security layer (never shown to the user):
+  * binds to 127.0.0.1 only
+  * per-session random token required on every request (header, or query for media/websocket)
+  * Host header allow-list blocks DNS-rebinding attacks from web pages
+  * uploads are size-limited, renamed and stored only in the inbox folder
+  * preview files are served only from their own temp workspace
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import secrets
+import shutil
+import uuid
+from collections import OrderedDict
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+
+from . import __version__, logs, naming, pipeline
+from .audio import FORMATS, NATIVE_READ, probe
+from .config import paths
+from .hardware import detect
+from .jobs import JobQueue
+from .separation.registry import available_backends
+from .settings import MODES, PRESETS, WORKFLOWS, JobSettings, preset
+from .tempfiles import TempWorkspace, sweep_stale
+
+log = logs.get("server")
+WEB_DIR = Path(os.environ.get("NYXORA_WEB", Path(__file__).resolve().parents[2] / "app" / "web"))
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+MAX_UPLOAD = 4 * 1024 ** 3  # 4 GB
+AUDIO_EXT = NATIVE_READ | {".m4a", ".aac", ".opus", ".wma", ".mp4", ".mkv", ".mov", ".webm", ".alac", ".ac3"}
+
+
+def create_app(token: str | None = None) -> FastAPI:
+    logs.setup()
+    paths.ensure()
+    sweep_stale()
+    token = token or os.environ.get("NYXORA_TOKEN") or secrets.token_urlsafe(24)
+    queue = JobQueue()
+    previews: "OrderedDict[str, TempWorkspace]" = OrderedDict()
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        yield
+        queue.shutdown()
+        for w in previews.values():
+            w.cleanup()
+        shutil.rmtree(paths.temp, ignore_errors=True)
+
+    app = FastAPI(title="Nyxora Engine", version=__version__, docs_url=None, redoc_url=None, lifespan=lifespan)
+    app.state.token = token
+    app.state.queue = queue
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        host = (request.headers.get("host") or "").rsplit(":", 1)[0]
+        if host not in ALLOWED_HOSTS:
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+            supplied = request.headers.get("x-nyxora-token") or request.query_params.get("token")
+            if not supplied or not secrets.compare_digest(supplied, token):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+        return await call_next(request)
+
+    def settings_from(body: dict) -> JobSettings:
+        try:
+            if body.get("preset") and body["preset"] != "custom":
+                return preset(body["preset"], body.get("settings"))
+            return JobSettings.from_dict(body.get("settings"))
+        except (KeyError, ValueError, TypeError) as exc:
+            raise HTTPException(400, str(exc))
+
+    def check_source(src: str) -> str:
+        p = Path(src).expanduser()
+        if not p.is_file():
+            raise HTTPException(400, f"file not found: {src}")
+        if p.suffix.lower() not in AUDIO_EXT:
+            raise HTTPException(400, f"unsupported file type: {p.suffix}")
+        return str(p.resolve())
+
+    # ---- info ---------------------------------------------------------
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "version": __version__}
+
+    @app.get("/api/info")
+    def info():
+        return {
+            "version": __version__,
+            "hardware": detect().to_dict(),
+            "models": available_backends(),
+            "workflows": WORKFLOWS, "modes": MODES,
+            "presets": {k: {"label": v["label"], "settings": v["settings"]} for k, v in PRESETS.items()},
+            "formats": list(FORMATS), "naming_variables": naming.VARIABLES,
+            "defaults": JobSettings().to_dict(), "output_dir": str(paths.output),
+        }
+
+    @app.post("/api/probe")
+    def probe_file(body: dict):
+        return probe(Path(check_source(body.get("source", ""))))
+
+    @app.post("/api/naming/preview")
+    def naming_preview(body: dict):
+        tpl = body.get("template", naming.DEFAULT_TEMPLATE)
+        unknown = naming.validate(tpl)
+        sample = naming.render(tpl, name="My Song", stem="vocals", mode="max", preset="clean-vocals",
+                               workflow="vocals", format="flac", sr=44100, bits="PCM_24", index=1)
+        return {"valid": not unknown, "unknown": unknown, "example": sample}
+
+    # ---- uploads (browser drag & drop) -------------------------------
+    @app.post("/api/upload")
+    async def upload(file: UploadFile = File(...)):
+        ext = Path(file.filename or "").suffix.lower()
+        if ext not in AUDIO_EXT:
+            raise HTTPException(400, f"unsupported file type: {ext}")
+        safe = naming.sanitize(Path(file.filename).stem)
+        dest = naming.unique_path(paths.inbox / f"{safe}{ext}")
+        size = 0
+        with dest.open("wb") as fh:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD:
+                    fh.close()
+                    dest.unlink(missing_ok=True)
+                    raise HTTPException(413, "file too large")
+                fh.write(chunk)
+        return {"path": str(dest), "name": file.filename, "size": size}
+
+    # ---- queue --------------------------------------------------------
+    @app.get("/api/jobs")
+    def list_jobs():
+        return {"jobs": queue.list(), "paused": queue.paused}
+
+    @app.post("/api/jobs")
+    def add_jobs(body: dict):
+        sources = body.get("sources") or []
+        if not sources:
+            raise HTTPException(400, "no sources")
+        settings = settings_from(body)
+        return {"jobs": [queue.add(check_source(s), settings).to_dict() for s in sources]}
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str):
+        return {"ok": queue.cancel(job_id)}
+
+    @app.delete("/api/jobs/{job_id}")
+    def remove_job(job_id: str):
+        return {"ok": queue.remove(job_id)}
+
+    @app.post("/api/jobs/{job_id}/move")
+    def move_job(job_id: str, body: dict):
+        queue.move(job_id, int(body.get("delta", 0)))
+        return {"ok": True}
+
+    @app.post("/api/jobs/reorder")
+    def reorder(body: dict):
+        queue.reorder(list(body.get("order", [])))
+        return {"ok": True}
+
+    @app.post("/api/jobs/clear")
+    def clear():
+        return {"removed": queue.clear_finished()}
+
+    @app.post("/api/queue/pause")
+    def pause():
+        queue.pause()
+        return {"paused": True}
+
+    @app.post("/api/queue/resume")
+    def resume():
+        queue.resume()
+        return {"paused": False}
+
+    # ---- A/B preview --------------------------------------------------
+    @app.post("/api/preview")
+    def make_preview(body: dict):
+        src = check_source(body.get("source", ""))
+        settings = settings_from(body)
+        start = float(body.get("start", 0.0))
+        end = float(body.get("end", start + 20.0))
+        if end - start > 120:
+            end = start + 120.0
+        ws = TempWorkspace("preview").__enter__()
+        try:
+            data = pipeline.preview(src, settings, start, end, ws.dir)
+        except Exception as exc:
+            ws.cleanup()
+            log.exception("preview failed")
+            raise HTTPException(500, f"preview failed: {exc}")
+        pid = uuid.uuid4().hex[:12]
+        previews[pid] = ws
+        while len(previews) > 4:  # keep only the latest previews on disk
+            previews.popitem(last=False)[1].cleanup()
+        data["urls"] = {k: f"/api/preview/{pid}/{k}" for k in data.pop("files")}
+        data["id"] = pid
+        return data
+
+    @app.get("/api/preview/{pid}/{stem}")
+    def preview_file(pid: str, stem: str):
+        ws = previews.get(pid)
+        if not ws:
+            raise HTTPException(404, "preview expired")
+        f = (ws.dir / f"{naming.sanitize(stem)}.wav").resolve()
+        if ws.dir.resolve() not in f.parents or not f.is_file():
+            raise HTTPException(404, "not found")
+        return FileResponse(f, media_type="audio/wav")
+
+    @app.get("/api/file")
+    def local_file(path: str):
+        """Stream a local audio file (original input or a finished output) for playback."""
+        return FileResponse(check_source(path))
+
+    # ---- logs ---------------------------------------------------------
+    @app.get("/api/logs", response_class=PlainTextResponse)
+    def get_logs():
+        return logs.report()
+
+    @app.post("/api/logs/export")
+    def export_logs():
+        target = naming.unique_path(paths.logs / f"nyxora-report-{naming.render('{date}_{time}')}.txt")
+        return {"path": str(logs.export(target))}
+
+    # ---- events -------------------------------------------------------
+    @app.websocket("/api/events")
+    async def events(ws: WebSocket):
+        host = (ws.headers.get("host") or "").rsplit(":", 1)[0]
+        supplied = ws.query_params.get("token", "")
+        if host not in ALLOWED_HOSTS or not secrets.compare_digest(supplied, token):
+            await ws.close(code=1008)
+            return
+        await ws.accept()
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue = asyncio.Queue(maxsize=1000)
+
+        def listener(event: dict) -> None:
+            loop.call_soon_threadsafe(lambda: q.full() or q.put_nowait(event))
+
+        queue.subscribe(listener)
+        try:
+            await ws.send_text(json.dumps({"type": "list", "jobs": queue.list(), "paused": queue.paused}))
+            while True:
+                event = await q.get()
+                if event["type"] == "list":
+                    event = {"type": "list", "jobs": queue.list(), "paused": queue.paused}
+                await ws.send_text(json.dumps(event))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            queue.unsubscribe(listener)
+
+    # ---- web UI -------------------------------------------------------
+    @app.get("/", response_class=HTMLResponse)
+    def index():
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        return html.replace("__NYXORA_TOKEN__", token)
+
+    @app.get("/{asset:path}")
+    def asset(asset: str):
+        f = (WEB_DIR / asset).resolve()
+        if WEB_DIR.resolve() not in f.parents or not f.is_file():
+            raise HTTPException(404)
+        return FileResponse(f)
+
+
+    return app
+
+
+def serve(port: int = 47800, open_browser: bool = False) -> None:
+    import uvicorn
+
+    app = create_app()
+    url = f"http://127.0.0.1:{port}/"
+    print(f"NYXORA_READY {url} token={app.state.token}", flush=True)
+    if open_browser:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

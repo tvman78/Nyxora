@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nyxora"
+version = "0.1.0"
+description = "Nyxora audio engine: vocal/instrument, speech/music and multi-stem separation plus studio tools"
+readme = "../README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "soundfile>=0.12",
+  "imageio-ffmpeg>=0.5",
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+# "Quality Pack": neural separation models. Install torch first for your GPU (see docs/QUALITY_PACK.md).
+quality = ["demucs>=4.0.1", "audio-separator>=0.30"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+nyxora = "nyxora.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["nyxora*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,73 @@
+<p align="center"><img src="assets/icon/nyxora-1024.png" width="128" alt="Nyxora"></p>
+
+# Nyxora
+
+**Free, unlimited, studio-quality audio separation and processing.** No accounts, no paywalls, no watermarks,
+no quality caps: every feature is free for everyone, and every output is written at full quality.
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| Vocals / Instrumental | Neural separation (BS-RoFormer, MelBand RoFormer, MDX-Net, Demucs v4) with Fast / Balanced / Maximum modes, model ensembles and a residual-vocal cleanup pass |
+| Speech / Music | Separates dialogue from music and ambience, with de-reverb, noise reduction and pause shortening for podcasts |
+| Multi-stem | Vocals, drums, bass, guitar, piano and other (Demucs 6-stem) |
+| Audio tools | Bass boost, slowed / sped-up (tape style or pitch-preserving), convolution reverb, noise reduction, silence trimming, peak/LUFS normalization, format conversion |
+| A/B preview | Render a chosen time range and switch between original and every stem instantly, in sync (keys 1, 2, 3...) |
+| Batch queue | Drag and drop, reorder, cancel single jobs, pause and resume, progress with ETA |
+| Naming templates | `{name}`, `{stem}`, `{mode}`, `{preset}`, `{workflow}`, `{format}`, `{sr}`, `{bits}`, `{date}`, `{time}`, `{index}` |
+| Presets | Clean Vocals, Pure Instrumental, Podcast Speech Clarity, Quick Preview, All Stems, Slowed + Reverb, Bass Boost, Speed Up |
+| Logs | Copy or save a full diagnostic report in one click |
+
+### Quality guarantees
+
+- 32-bit float processing end to end; the source sample rate and bit depth are kept by default.
+- WAV, FLAC, AIFF, ALAC (lossless), MP3 320 kbps, AAC 320 kbps, Opus 256 kbps, Ogg Vorbis.
+- A look-ahead limiter guards every gain change, so outputs never clip.
+- TPDF dither when reducing to 16-bit.
+- Empty stems are detected and not written; existing files are never overwritten.
+- Long files are processed in overlapping chunks, so GPU/RAM use stays bounded.
+- Temporary files are removed on success, cancel and error.
+
+## Platforms
+
+| Platform | Status |
+| --- | --- |
+| Windows 10 / 11 | Engine + UI working (development launcher); installer planned |
+| macOS (Apple silicon and Intel) | Engine is cross-platform (MPS acceleration); app bundle planned |
+| Android, iPhone, iPad | Planned: on-device engine with ONNX Runtime Mobile (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
+
+## Getting started (Windows, development)
+
+1. Install Python 3.10 or newer.
+2. Run `Start-Nyxora.bat`. It creates the environment and opens the UI in your browser.
+3. Optional, for studio-grade separation: run `Install-QualityPack.bat` (PyTorch + Demucs + audio-separator).
+   Models download automatically on first use.
+
+Command line:
+
+```
+python -m nyxora run song.flac --preset clean-vocals --format flac
+python -m nyxora run song.mp3 --workflow tools --speed 0.85 --reverb 0.3 --bass 4
+python -m nyxora info
+```
+
+## Project layout
+
+```
+engine/nyxora/   Python engine: I/O, DSP, separation backends, pipeline, queue, local API
+app/web/         UI (HTML/CSS/JS), served by the engine
+app/desktop/     Electron shell for Windows and macOS
+assets/icon/     App icon
+docs/            Architecture and roadmap
+```
+
+## Tests
+
+```
+.venv\Scripts\python.exe -m pytest engine
+```
+
+## License
+
+MIT. Neural models are downloaded from their original authors and keep their own licenses.

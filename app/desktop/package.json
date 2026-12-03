@@ -1,0 +1,32 @@
+{
+  "name": "nyxora-desktop",
+  "productName": "Nyxora",
+  "version": "0.1.0",
+  "description": "Nyxora - free AI vocal, speech and stem separation with studio audio tools",
+  "author": "Tv Man",
+  "license": "MIT",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:mac": "electron-builder --mac dmg --universal --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.nyxora.app",
+    "productName": "Nyxora",
+    "copyright": "Tv Man",
+    "files": ["main.cjs", "preload.cjs"],
+    "extraResources": [
+      { "from": "../../dist/engine", "to": "engine" },
+      { "from": "../web", "to": "web" }
+    ],
+    "win": { "icon": "../../assets/icon/nyxora-1024.png" },
+    "mac": { "icon": "../../assets/icon/nyxora-1024.png", "category": "public.app-category.music" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

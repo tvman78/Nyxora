@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nyxora</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script>window.NYXORA_TOKEN = "__NYXORA_TOKEN__";</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt=""><span>Nyxora</span></div>
+  <div class="top-right">
+    <span id="hw" class="badge">…</span>
+    <span id="qp" class="badge"></span>
+    <select id="lang" aria-label="Language"><option value="en">English</option><option value="tr">Türkçe</option></select>
+    <button id="btnLogs" class="ghost" data-i18n="logs">Logs</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="panel settings">
+    <section>
+      <h3 data-i18n="presets">Presets</h3>
+      <div id="presets" class="chips"></div>
+    </section>
+    <section>
+      <h3 data-i18n="workflow">Workflow</h3>
+      <div class="seg" id="workflow">
+        <button data-v="vocals" data-i18n="wf_vocals">Vocals / Instrumental</button>
+        <button data-v="speech" data-i18n="wf_speech">Speech / Music</button>
+        <button data-v="stems" data-i18n="wf_stems">Multi-stem</button>
+        <button data-v="tools" data-i18n="wf_tools">Audio tools</button>
+      </div>
+    </section>
+    <section id="modeSec">
+      <h3 data-i18n="quality">Quality</h3>
+      <div class="seg" id="mode">
+        <button data-v="fast" data-i18n="m_fast">Fast</button>
+        <button data-v="balanced" data-i18n="m_balanced">Balanced</button>
+        <button data-v="max" data-i18n="m_max">Maximum</button>
+      </div>
+      <div id="stems" class="checks"></div>
+    </section>
+    <section>
+      <h3 data-i18n="effects">Effects &amp; cleanup</h3>
+      <label class="row"><span data-i18n="bass">Bass boost</span><input type="range" id="bass_db" min="0" max="12" step="0.5"><output></output></label>
+      <label class="row"><span data-i18n="speed">Speed (slowed ‹ 1 › faster)</span><input type="range" id="speed" min="0.5" max="1.5" step="0.01"><output></output></label>
+      <label class="check"><input type="checkbox" id="keep_pitch"><span data-i18n="keep_pitch">Keep pitch</span></label>
+      <label class="row"><span data-i18n="reverb">Reverb mix</span><input type="range" id="reverb_mix" min="0" max="0.8" step="0.01"><output></output></label>
+      <label class="row"><span data-i18n="reverb_decay">Reverb length (s)</span><input type="range" id="reverb_decay" min="0.5" max="6" step="0.1"><output></output></label>
+      <label class="row"><span data-i18n="denoise">Noise reduction</span><input type="range" id="denoise" min="0" max="1" step="0.05"><output></output></label>
+      <label class="check"><input type="checkbox" id="dereverb"><span data-i18n="dereverb">De-reverb / de-echo</span></label>
+      <label class="check"><input type="checkbox" id="residual_cleanup"><span data-i18n="residual">Remove vocal leftovers from instrumental</span></label>
+      <label class="check"><input type="checkbox" id="trim_silence"><span data-i18n="trim">Trim start/end silence</span></label>
+      <label class="check"><input type="checkbox" id="remove_silence"><span data-i18n="rmsil">Shorten long pauses</span></label>
+      <label class="row"><span data-i18n="normalize">Normalize</span>
+        <select id="normalize"><option value="off" data-i18n="off">Off</option><option value="peak">Peak</option><option value="lufs">LUFS</option></select>
+        <input type="number" id="normalize_target" step="0.5" class="num"></label>
+    </section>
+    <section>
+      <h3 data-i18n="export">Export</h3>
+      <label class="row"><span data-i18n="format">Format</span><select id="format"></select></label>
+      <label class="row"><span data-i18n="bits">Bit depth</span>
+        <select id="bit_depth"><option value="source" data-i18n="keep">Keep original</option><option value="16">16-bit</option><option value="24">24-bit</option><option value="32">32-bit</option><option value="float">32-bit float</option></select></label>
+      <label class="row"><span data-i18n="rate">Sample rate</span>
+        <select id="sample_rate"><option value="source" data-i18n="keep">Keep original</option><option>44100</option><option>48000</option><option>88200</option><option>96000</option><option>192000</option></select></label>
+      <label class="col"><span data-i18n="naming">File name template</span><input id="naming" spellcheck="false"><small id="namingEx"></small></label>
+      <label class="col"><span data-i18n="outdir">Output folder</span><input id="output_dir" spellcheck="false"></label>
+      <label class="check"><input type="checkbox" id="skip_empty"><span data-i18n="skip_empty">Don't write empty stems</span></label>
+    </section>
+  </aside>
+
+  <section class="panel center">
+    <div id="drop" class="drop">
+      <div class="drop-inner">
+        <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M12 3l5 5h-3v6h-4V8H7l5-5zm-7 14h14v2H5v-2z"/></svg>
+        <p data-i18n="drop">Drop audio files here or click to choose</p>
+        <small>WAV · FLAC · MP3 · M4A · OGG · OPUS · AIFF · MP4/MKV</small>
+      </div>
+      <input type="file" id="picker" multiple accept="audio/*,video/*,.flac,.opus,.m4a,.mkv">
+    </div>
+    <div class="files-head">
+      <h3 data-i18n="files">Files</h3>
+      <button id="btnQueue" class="primary" data-i18n="add_queue">Add to queue</button>
+    </div>
+    <ul id="files" class="files"></ul>
+
+    <div class="ab panel-inner" id="ab">
+      <div class="ab-head">
+        <h3 data-i18n="ab">A/B preview</h3>
+        <div class="ab-range">
+          <label><span data-i18n="from">From</span> <input type="number" id="abStart" value="30" min="0" step="1" class="num">s</label>
+          <label><span data-i18n="to">to</span> <input type="number" id="abEnd" value="50" min="1" step="1" class="num">s</label>
+          <button id="btnPreview" data-i18n="render">Render preview</button>
+        </div>
+      </div>
+      <div id="abButtons" class="ab-buttons"></div>
+      <div class="ab-transport">
+        <button id="abPlay" class="round" aria-label="Play">▶</button>
+        <input type="range" id="abSeek" min="0" max="1000" value="0">
+        <span id="abTime">0:00</span>
+      </div>
+      <div id="abInfo" class="muted"></div>
+    </div>
+  </section>
+
+  <section class="panel queue">
+    <div class="q-head">
+      <h3 data-i18n="queue">Queue</h3>
+      <div>
+        <button id="btnPause" class="ghost" data-i18n="pause">Pause</button>
+        <button id="btnClear" class="ghost" data-i18n="clear">Clear finished</button>
+      </div>
+    </div>
+    <ul id="jobs" class="jobs"></ul>
+  </section>
+</main>
+
+<dialog id="logDlg">
+  <div class="dlg-head"><h3 data-i18n="logs">Logs</h3>
+    <div><button id="logCopy" data-i18n="copy">Copy</button><button id="logSave" data-i18n="save">Save to file</button><button id="logClose" class="ghost">✕</button></div></div>
+  <pre id="logText"></pre>
+  <small id="logMsg" class="muted"></small>
+</dialog>
+<div id="toast" class="toast"></div>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
