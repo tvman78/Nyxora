@@ -20,6 +20,22 @@ from .logs import get
 log = get("qualitypack")
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PACKAGES = ["demucs>=4.0.1", "audio-separator[gpu]>=0.30", "audioread>=3.0"]
+# Intel Macs top out at PyTorch 2.2, while audio-separator (RoFormer/MDX/VR) needs 2.3+: Demucs only there.
+PACKAGES_DEMUCS_ONLY = ["demucs>=4.0.1", "audioread>=3.0"]
+
+
+def demucs_only() -> bool:
+    import platform
+
+    return sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+def packages() -> list[str]:
+    if demucs_only():
+        return PACKAGES_DEMUCS_ONLY
+    if sys.platform == "darwin":
+        return ["demucs>=4.0.1", "audio-separator>=0.30", "audioread>=3.0"]  # no CUDA extras on macOS
+    return PACKAGES
 _PROGRESS = re.compile(r"Progress (\d+) of (\d+)")
 _COLLECT = re.compile(r"(?:Downloading|Collecting|Using cached) ([A-Za-z0-9_.\-]+)")
 
@@ -46,7 +62,7 @@ def installed() -> bool:
     importlib.invalidate_caches()
     from .separation.neural import DemucsSeparator, UVRSeparator
 
-    return DemucsSeparator.available() and UVRSeparator.available()
+    return DemucsSeparator.available() and (demucs_only() or UVRSeparator.available())
 
 
 def torch_index() -> tuple[str, str]:
@@ -62,6 +78,7 @@ def status() -> dict:
     s["installed"] = installed()
     s["target"] = torch_index()[1]
     s["location"] = str(paths.qp)
+    s["scope"] = "demucs" if demucs_only() else "full"
     return s
 
 
@@ -126,7 +143,8 @@ def _install() -> None:
         frozen = subprocess.run(pip_command("freeze", "--path", str(paths.qp_site)),
                                 capture_output=True, text=True, creationflags=CREATE_NO_WINDOW).stdout
         pins.write_text("\n".join(l for l in frozen.splitlines() if l.lower().startswith(("torch==", "torchaudio=="))))
-        _pip([*PACKAGES, "-c", str(pins), "--extra-index-url", index], "Separation models", (75.0, 100.0))
+        extra = [] if index == "https://pypi.org/simple" else ["--extra-index-url", index]
+        _pip([*packages(), "-c", str(pins), *extra], "Separation models", (75.0, 100.0))
         importlib.invalidate_caches()
         from .hardware import detect
 

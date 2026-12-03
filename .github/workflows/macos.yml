@@ -39,8 +39,7 @@ jobs:
           PYTHONPATH=build/testdeps build/runtime/bin/python3 -m pytest -q engine/tests -p no:cacheprovider
 
       - name: Quality Pack install and real separation
-        # Intel Macs only get PyTorch 2.2; report problems there without blocking the DMG.
-        continue-on-error: ${{ matrix.arch == 'x64' }}
+        # Intel Macs get the Demucs-only Quality Pack (PyTorch 2.2); Apple silicon gets every model.
         run: build/runtime/bin/python3 scripts/ci_verify_quality_pack.py
 
       - name: Build DMG

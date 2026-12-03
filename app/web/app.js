@@ -406,7 +406,7 @@ async function pollQp() {
   const s = await api("/api/qualitypack");
   const running = s.state === "running";
   $("#qpBar").style.width = `${s.installed ? 100 : s.percent}%`;
-  $("#qpTarget").textContent = `${t("qp_for", "Build:")} ${s.target.toUpperCase()} · ${s.location}`;
+  $("#qpTarget").textContent = `${t("qp_for", "Build:")} ${s.target.toUpperCase()} · ${s.location}` + (s.scope === "demucs" ? `  —  ${t("qp_demucs_only")}` : "");
   $("#qpStep").textContent = s.installed && !running ? t("qp_done", "Quality Pack is installed")
     : s.error ? `⚠ ${s.error}` : running ? `${s.step} · ${s.detail} · ${Math.round(s.percent)}%` : "";
   $("#qpInstall").hidden = running || s.installed;

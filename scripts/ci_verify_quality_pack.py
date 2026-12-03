@@ -42,7 +42,8 @@ def main() -> int:
     sf.write(src, mix.astype(np.float32), sr, subtype="PCM_24")
 
     failures = 0
-    for model in ("htdemucs", "mdx-kim2"):
+    models = ("htdemucs",) if st["scope"] == "demucs" else ("htdemucs", "mdx-kim2")
+    for model in models:
         t1 = time.time()
         try:
             res = pipeline.run(src, JobSettings.from_dict({

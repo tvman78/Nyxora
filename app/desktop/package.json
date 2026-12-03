@@ -85,7 +85,7 @@
                                              "dmg"
                                          ],
                               "artifactName":  "Nyxora-${version}-mac-${arch}.${ext}",
-                              "identity":  "-",
+                              "identity":  null,
                               "hardenedRuntime":  false,
                               "gatekeeperAssess":  false,
                               "darkModeSupport":  true,
@@ -94,6 +94,7 @@
                   "dmg":  {
                               "title":  "Nyxora ${version}",
                               "artifactName":  "Nyxora-${version}-mac-${arch}.${ext}"
-                          }
+                          },
+                  "afterPack":  "./adhoc-sign.cjs"
               }
 }

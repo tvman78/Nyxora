@@ -5,6 +5,7 @@
   const L = {};
 
   L.en = { name: "English", s: {
+    qp_demucs_only: "On Intel Macs the Quality Pack includes Demucs v4; RoFormer, MDX and de-reverb models need an Apple silicon Mac.",
     logs: "Logs", presets: "Presets", workflow: "Workflow", wf_vocals: "Vocals / Instrumental", wf_speech: "Speech / Music",
     wf_stems: "Multi-stem", wf_tools: "Audio tools", quality: "Quality", m_fast: "Fast", m_balanced: "Balanced", m_max: "Maximum",
     effects: "Effects & cleanup", bass: "Bass boost", speed: "Speed (slowed ‹ 1 › faster)", keep_pitch: "Keep pitch",
@@ -30,6 +31,7 @@
   P: ["Clean Vocals", "Pure Instrumental", "Podcast Speech Clarity", "Quick Preview", "All Stems", "Slowed + Reverb", "Bass Boost", "Speed Up"] };
 
   L.tr = { name: "Türkçe", s: {
+    qp_demucs_only: "Intel Mac'lerde Kalite Paketi Demucs v4 içerir; RoFormer, MDX ve yankı giderme modelleri Apple Silicon Mac gerektirir.",
     logs: "Günlük", presets: "Hazır ayarlar", workflow: "İş akışı", wf_vocals: "Vokal / Enstrüman", wf_speech: "Konuşma / Müzik",
     wf_stems: "Çoklu kanal", wf_tools: "Ses araçları", quality: "Kalite", m_fast: "Hızlı", m_balanced: "Dengeli", m_max: "Maksimum",
     effects: "Efektler ve temizlik", bass: "Bass güçlendirme", speed: "Hız (slowed ‹ 1 › hızlı)", keep_pitch: "Perdeyi koru",
@@ -56,6 +58,7 @@
   P: ["Temiz Vokal", "Saf Altyapı", "Podcast Konuşma Netleştirme", "Hızlı Ön İzleme", "Tüm Kanallar", "Slowed + Reverb", "Bass Boost", "Hızlandır"] };
 
   L.es = { name: "Español", s: {
+    qp_demucs_only: "En los Mac con Intel, el paquete de calidad incluye Demucs v4; los modelos RoFormer, MDX y de eliminación de reverberación requieren un Mac con Apple silicon.",
     logs: "Registros", presets: "Ajustes predefinidos", workflow: "Flujo de trabajo", wf_vocals: "Voz / Instrumental",
     wf_speech: "Voz hablada / Música", wf_stems: "Multipista", wf_tools: "Herramientas de audio", quality: "Calidad",
     m_fast: "Rápido", m_balanced: "Equilibrado", m_max: "Máximo", effects: "Efectos y limpieza", bass: "Realce de graves",
@@ -85,6 +88,7 @@
   P: ["Voz limpia", "Instrumental puro", "Claridad de voz para pódcast", "Vista previa rápida", "Todas las pistas", "Slowed + Reverb", "Realce de graves", "Acelerar"] };
 
   L.pt = { name: "Português", s: {
+    qp_demucs_only: "Em Macs Intel, o Pacote de Qualidade inclui o Demucs v4; os modelos RoFormer, MDX e de remoção de reverberação exigem um Mac com Apple silicon.",
     logs: "Registros", presets: "Predefinições", workflow: "Fluxo de trabalho", wf_vocals: "Vocal / Instrumental",
     wf_speech: "Fala / Música", wf_stems: "Multipistas", wf_tools: "Ferramentas de áudio", quality: "Qualidade", m_fast: "Rápido",
     m_balanced: "Equilibrado", m_max: "Máximo", effects: "Efeitos e limpeza", bass: "Reforço de graves",
@@ -115,6 +119,7 @@
   P: ["Vocal limpo", "Instrumental puro", "Clareza de fala para podcast", "Prévia rápida", "Todas as faixas", "Slowed + Reverb", "Reforço de graves", "Acelerar"] };
 
   L.fr = { name: "Français", s: {
+    qp_demucs_only: "Sur les Mac Intel, le Pack Qualité comprend Demucs v4 ; les modèles RoFormer, MDX et de suppression de réverbération nécessitent un Mac Apple silicon.",
     logs: "Journaux", presets: "Préréglages", workflow: "Mode", wf_vocals: "Voix / Instrumental", wf_speech: "Parole / Musique",
     wf_stems: "Multipiste", wf_tools: "Outils audio", quality: "Qualité", m_fast: "Rapide", m_balanced: "Équilibrée",
     m_max: "Maximale", effects: "Effets et nettoyage", bass: "Renfort des basses", speed: "Vitesse (ralenti ‹ 1 › accéléré)",
@@ -145,6 +150,7 @@
   P: ["Voix propre", "Instrumental pur", "Clarté de la parole (podcast)", "Aperçu rapide", "Toutes les pistes", "Slowed + Reverb", "Renfort des basses", "Accélérer"] };
 
   L.de = { name: "Deutsch", s: {
+    qp_demucs_only: "Auf Intel-Macs enthält das Qualitätspaket Demucs v4; RoFormer-, MDX- und Hallentfernungsmodelle benötigen einen Mac mit Apple Silicon.",
     logs: "Protokoll", presets: "Voreinstellungen", workflow: "Arbeitsablauf", wf_vocals: "Gesang / Instrumental",
     wf_speech: "Sprache / Musik", wf_stems: "Mehrspur", wf_tools: "Audio-Werkzeuge", quality: "Qualität", m_fast: "Schnell",
     m_balanced: "Ausgewogen", m_max: "Maximal", effects: "Effekte & Bereinigung", bass: "Bassverstärkung",
@@ -176,6 +182,7 @@
   P: ["Sauberer Gesang", "Reines Instrumental", "Podcast-Sprachklarheit", "Schnellvorschau", "Alle Spuren", "Slowed + Reverb", "Bassverstärkung", "Beschleunigen"] };
 
   L.it = { name: "Italiano", s: {
+    qp_demucs_only: "Sui Mac Intel il Pacchetto Qualità include Demucs v4; i modelli RoFormer, MDX e di rimozione del riverbero richiedono un Mac con Apple silicon.",
     logs: "Registro", presets: "Preimpostazioni", workflow: "Modalità", wf_vocals: "Voce / Strumentale",
     wf_speech: "Parlato / Musica", wf_stems: "Multitraccia", wf_tools: "Strumenti audio", quality: "Qualità", m_fast: "Veloce",
     m_balanced: "Bilanciata", m_max: "Massima", effects: "Effetti e pulizia", bass: "Potenziamento bassi",
@@ -206,6 +213,7 @@
   P: ["Voce pulita", "Strumentale puro", "Chiarezza voce podcast", "Anteprima rapida", "Tutte le tracce", "Slowed + Reverb", "Potenziamento bassi", "Accelera"] };
 
   L.ru = { name: "Русский", s: {
+    qp_demucs_only: "На Mac с Intel пакет качества включает Demucs v4; для моделей RoFormer, MDX и удаления реверберации нужен Mac на Apple silicon.",
     logs: "Журнал", presets: "Пресеты", workflow: "Режим работы", wf_vocals: "Вокал / Минус", wf_speech: "Речь / Музыка",
     wf_stems: "Многодорожечный", wf_tools: "Аудиоинструменты", quality: "Качество", m_fast: "Быстро",
     m_balanced: "Сбалансированно", m_max: "Максимум", effects: "Эффекты и очистка", bass: "Усиление баса",
@@ -235,6 +243,7 @@
   P: ["Чистый вокал", "Чистый минус", "Чёткая речь для подкаста", "Быстрое превью", "Все дорожки", "Slowed + Reverb", "Усиление баса", "Ускорить"] };
 
   L.uk = { name: "Українська", s: {
+    qp_demucs_only: "На Mac з Intel пакет якості містить Demucs v4; для моделей RoFormer, MDX і видалення реверберації потрібен Mac на Apple silicon.",
     logs: "Журнал", presets: "Пресети", workflow: "Режим роботи", wf_vocals: "Вокал / Мінус", wf_speech: "Мовлення / Музика",
     wf_stems: "Багатодоріжковий", wf_tools: "Аудіоінструменти", quality: "Якість", m_fast: "Швидко",
     m_balanced: "Збалансовано", m_max: "Максимум", effects: "Ефекти та очищення", bass: "Підсилення басу",
@@ -265,6 +274,7 @@
   P: ["Чистий вокал", "Чистий мінус", "Чітке мовлення для подкасту", "Швидке прев'ю", "Усі доріжки", "Slowed + Reverb", "Підсилення басу", "Прискорити"] };
 
   L.pl = { name: "Polski", s: {
+    qp_demucs_only: "Na komputerach Mac z procesorem Intel Pakiet Jakości zawiera Demucs v4; modele RoFormer, MDX i usuwania pogłosu wymagają Maca z Apple silicon.",
     logs: "Dziennik", presets: "Ustawienia gotowe", workflow: "Tryb pracy", wf_vocals: "Wokal / Podkład",
     wf_speech: "Mowa / Muzyka", wf_stems: "Wielościeżkowy", wf_tools: "Narzędzia audio", quality: "Jakość", m_fast: "Szybki",
     m_balanced: "Zrównoważony", m_max: "Maksymalny", effects: "Efekty i czyszczenie", bass: "Wzmocnienie basu",
@@ -294,6 +304,7 @@
   P: ["Czysty wokal", "Czysty podkład", "Wyraźna mowa (podcast)", "Szybki podgląd", "Wszystkie ścieżki", "Slowed + Reverb", "Wzmocnienie basu", "Przyspiesz"] };
 
   L.ar = { name: "العربية", rtl: true, s: {
+    qp_demucs_only: "على أجهزة Mac بمعالج Intel تتضمن حزمة الجودة Demucs v4؛ أما نماذج RoFormer وMDX وإزالة الصدى فتتطلب جهاز Mac بشريحة Apple.",
     logs: "السجل", presets: "إعدادات جاهزة", workflow: "نوع العمل", wf_vocals: "غناء / موسيقى", wf_speech: "كلام / موسيقى",
     wf_stems: "مسارات متعددة", wf_tools: "أدوات الصوت", quality: "الجودة", m_fast: "سريع", m_balanced: "متوازن", m_max: "أقصى",
     effects: "المؤثرات والتنظيف", bass: "تعزيز الجهير", speed: "السرعة (أبطأ ‹ 1 › أسرع)", keep_pitch: "الحفاظ على طبقة الصوت",
@@ -321,6 +332,7 @@
   P: ["غناء نقي", "موسيقى خالصة", "وضوح الكلام للبودكاست", "معاينة سريعة", "كل المسارات", "Slowed + Reverb", "تعزيز الجهير", "تسريع"] };
 
   L.hi = { name: "हिन्दी", s: {
+    qp_demucs_only: "Intel Mac पर क्वालिटी पैक में Demucs v4 शामिल है; RoFormer, MDX और रिवर्ब हटाने वाले मॉडल के लिए Apple silicon Mac चाहिए।",
     logs: "लॉग", presets: "प्रीसेट", workflow: "कार्यप्रवाह", wf_vocals: "वोकल / इंस्ट्रुमेंटल", wf_speech: "बोली / संगीत",
     wf_stems: "मल्टी-स्टेम", wf_tools: "ऑडियो टूल", quality: "गुणवत्ता", m_fast: "तेज़", m_balanced: "संतुलित", m_max: "अधिकतम",
     effects: "इफ़ेक्ट और सफ़ाई", bass: "बेस बूस्ट", speed: "गति (धीमा ‹ 1 › तेज़)", keep_pitch: "पिच बनाए रखें",
@@ -349,6 +361,7 @@
   P: ["साफ़ वोकल", "शुद्ध इंस्ट्रुमेंटल", "पॉडकास्ट आवाज़ स्पष्टता", "त्वरित पूर्वावलोकन", "सभी स्टेम", "Slowed + Reverb", "बेस बूस्ट", "गति बढ़ाएँ"] };
 
   L.zh = { name: "简体中文", s: {
+    qp_demucs_only: "在 Intel Mac 上，质量包包含 Demucs v4；RoFormer、MDX 和去混响模型需要 Apple 芯片的 Mac。",
     logs: "日志", presets: "预设", workflow: "工作流程", wf_vocals: "人声 / 伴奏", wf_speech: "语音 / 音乐", wf_stems: "多轨分离",
     wf_tools: "音频工具", quality: "质量", m_fast: "快速", m_balanced: "均衡", m_max: "最高", effects: "效果与清理",
     bass: "低音增强", speed: "速度（慢速 ‹ 1 › 加速）", keep_pitch: "保持音高", reverb: "混响量", reverb_decay: "混响时长（秒）",
@@ -371,6 +384,7 @@
   P: ["纯净人声", "纯伴奏", "播客语音清晰化", "快速预览", "全部音轨", "Slowed + Reverb", "低音增强", "加速"] };
 
   L.ja = { name: "日本語", s: {
+    qp_demucs_only: "Intel Mac の品質パックには Demucs v4 が含まれます。RoFormer、MDX、リバーブ除去モデルには Apple シリコン搭載の Mac が必要です。",
     logs: "ログ", presets: "プリセット", workflow: "ワークフロー", wf_vocals: "ボーカル / 伴奏", wf_speech: "音声 / 音楽",
     wf_stems: "マルチステム", wf_tools: "オーディオツール", quality: "品質", m_fast: "高速", m_balanced: "バランス", m_max: "最高",
     effects: "エフェクトとクリーンアップ", bass: "低音ブースト", speed: "速度（スロー ‹ 1 › 速く）", keep_pitch: "ピッチを維持",
@@ -398,6 +412,7 @@
   P: ["クリアなボーカル", "ピュアな伴奏", "ポッドキャスト音声を明瞭に", "クイックプレビュー", "全ステム", "Slowed + Reverb", "低音ブースト", "スピードアップ"] };
 
   L.ko = { name: "한국어", s: {
+    qp_demucs_only: "Intel Mac에서는 품질 팩에 Demucs v4가 포함됩니다. RoFormer, MDX, 리버브 제거 모델은 Apple 실리콘 Mac이 필요합니다.",
     logs: "로그", presets: "프리셋", workflow: "작업 유형", wf_vocals: "보컬 / 반주", wf_speech: "음성 / 음악",
     wf_stems: "멀티 스템", wf_tools: "오디오 도구", quality: "품질", m_fast: "빠르게", m_balanced: "균형", m_max: "최고",
     effects: "효과 및 정리", bass: "베이스 부스트", speed: "속도 (느리게 ‹ 1 › 빠르게)", keep_pitch: "음높이 유지",
@@ -424,6 +439,7 @@
   P: ["깨끗한 보컬", "순수 반주", "팟캐스트 음성 선명하게", "빠른 미리 듣기", "모든 스템", "Slowed + Reverb", "베이스 부스트", "빠르게 재생"] };
 
   L.id = { name: "Bahasa Indonesia", s: {
+    qp_demucs_only: "Di Mac Intel, Paket Kualitas berisi Demucs v4; model RoFormer, MDX, dan penghapus reverb memerlukan Mac dengan Apple silicon.",
     logs: "Log", presets: "Preset", workflow: "Alur kerja", wf_vocals: "Vokal / Instrumental", wf_speech: "Ucapan / Musik",
     wf_stems: "Multi-stem", wf_tools: "Alat audio", quality: "Kualitas", m_fast: "Cepat", m_balanced: "Seimbang",
     m_max: "Maksimum", effects: "Efek & pembersihan", bass: "Penguat bass", speed: "Kecepatan (lambat ‹ 1 › cepat)",
