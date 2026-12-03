@@ -38,12 +38,34 @@ function toast(msg, ms = 2600) {
 const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
 // ---------------------------------------------------------------- i18n
+// The engine reports notes and progress in English; translate the known ones.
+function tNote(n) {
+  let m;
+  if (n.startsWith("Quality Pack is not installed")) return t("note_qp");
+  if ((m = n.match(/^'(.+)' has no meaningful signal/))) return `${ts(m[1])} ${t("note_empty")}`;
+  if (n.startsWith("De-reverb needs the Quality Pack")) return t("note_dereverb");
+  if ((m = n.match(/^Ensemble: (.+)$/))) return `${t("note_ensemble")} ${m[1]}`;
+  if (n.startsWith("Residual vocal cleanup")) return t("note_residual");
+  return n;
+}
+function tMsg(msg) {
+  let m;
+  if (msg.startsWith("loading")) return t("msg_loading") + "…";
+  if (msg === "separating" || msg.startsWith("chunk")) return t("msg_separating") + (msg.startsWith("chunk") ? ` (${msg.slice(6)})` : "…");
+  if (msg === "separation finished") return t("msg_finished");
+  if ((m = msg.match(/^saved (.+)$/))) return `${t("msg_saved")}: ${ts(m[1])}`;
+  if (["done", "failed", "cancelled"].includes(msg)) return t(msg);
+  return msg;
+}
 function applyLang() {
   $$("[data-i18n]").forEach((el) => {
     if (!el.dataset.en) el.dataset.en = el.textContent;
     el.textContent = t(el.dataset.i18n, el.dataset.en);
   });
-  document.documentElement.lang = localStorage.getItem("nyx-lang") || "en";
+  const lang = currentLang();
+  document.documentElement.lang = lang;
+  document.documentElement.dir = LANGS.find((l) => l.code === lang)?.rtl ? "rtl" : "ltr";
+  if (info) { renderPresets(); refreshModels(); showVal($("#speed")); }
   renderStems(); renderJobs(); renderAbButtons();
   $("#btnPause").textContent = paused ? t("resume", "Resume") : t("pause", "Pause");
 }
@@ -54,7 +76,7 @@ function renderPresets() {
   box.innerHTML = "";
   for (const [id, p] of Object.entries(info.presets)) {
     const b = document.createElement("button");
-    b.textContent = p.label;
+    b.textContent = t("preset_" + id, p.label);
     b.classList.toggle("on", id === presetName);
     b.onclick = () => applyPreset(id);
     box.appendChild(b);
@@ -82,7 +104,7 @@ function renderStems() {
     if (settings.workflow === "tools") break;
     const l = document.createElement("label");
     l.className = "check";
-    l.innerHTML = `<input type="checkbox" ${settings.stems.includes(s) ? "checked" : ""}><span>${t(s, s)}</span>`;
+    l.innerHTML = `<input type="checkbox" ${settings.stems.includes(s) ? "checked" : ""}><span>${ts(s)}</span>`;
     l.querySelector("input").onchange = (e) => {
       settings.stems = e.target.checked ? [...new Set([...settings.stems, s])] : settings.stems.filter((x) => x !== s);
       markCustom();
@@ -211,9 +233,9 @@ function renderJobs() {
     li.dataset.id = j.id;
     const eta = j.state === "running" && j.eta != null ? ` · ${t("eta", "left")} ${fmtTime(j.eta)}` : "";
     const outs = (j.result?.outputs || []).map((o) => o.skipped
-      ? `<li class="skip">${t(o.stem, o.stem)}: ${t("empty", "empty, not written")}</li>`
-      : `<li class="${shell && shell.reveal ? "link" : ""}" data-path="${escapeHtml(o.path)}" title="${escapeHtml(o.path)}">${t(o.stem, o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</li>`).join("");
-    const notes = (j.result?.notes || []).map((n) => `<div class="note">${escapeHtml(n)}</div>`).join("");
+      ? `<li class="skip">${ts(o.stem)}: ${t("empty", "empty, not written")}</li>`
+      : `<li class="${shell && shell.reveal ? "link" : ""}" data-path="${escapeHtml(o.path)}" title="${escapeHtml(o.path)}">${ts(o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</li>`).join("");
+    const notes = (j.result?.notes || []).map((n) => `<div class="note">${escapeHtml(tNote(n))}</div>`).join("");
     const active = j.state === "queued" || j.state === "running";
     li.innerHTML = `
       <div class="jt"><b title="${escapeHtml(j.source)}">${escapeHtml(j.name)}</b>
@@ -222,7 +244,7 @@ function renderJobs() {
           ${active ? `<button data-a="cancel">✕</button>` : `<button data-a="remove" class="ghost">🗑</button>`}
         </span></div>
       <div class="bar"><i style="width:${(j.progress * 100).toFixed(1)}%"></i></div>
-      <div class="st"><span>${t(j.state, j.state)}${j.state === "running" ? " · " + escapeHtml(j.message || "") : ""}</span><span>${Math.round(j.progress * 100)}%${eta}</span></div>
+      <div class="st"><span>${t(j.state, j.state)}${j.state === "running" ? " · " + escapeHtml(tMsg(j.message || "")) : ""}</span><span>${Math.round(j.progress * 100)}%${eta}</span></div>
       ${outs ? `<ul class="out">${outs}</ul>` : ""}${notes}
       ${j.error ? `<div class="err">${escapeHtml(j.error)}</div>` : ""}`;
     li.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => jobAction(j.id, b.dataset.a)));
@@ -299,8 +321,8 @@ async function renderPreview() {
       for (const a of Object.values(ab.players)) if (a !== lead && Math.abs(a.currentTime - lead.currentTime) > 0.04) a.currentTime = lead.currentTime;
     };
     lead.onended = () => { ab.playing = false; $("#abPlay").textContent = "▶"; };
-    const notes = r.notes.join(" ");
-    const empties = Object.entries(r.checks).filter(([, c]) => c.empty).map(([s]) => t(s, s));
+    const notes = r.notes.map(tNote).join(" ");
+    const empties = Object.entries(r.checks).filter(([, c]) => c.empty).map(([s]) => ts(s));
     $("#abInfo").textContent = `${r.model} · ${fmtTime(r.start)}–${fmtTime(r.end)}${empties.length ? " · " + empties.join(", ") + ": " + t("empty", "empty") : ""} ${notes}`;
     renderAbButtons();
   } catch (e) { $("#abInfo").textContent = e.message; }
@@ -313,7 +335,7 @@ function renderAbButtons() {
   box.innerHTML = "";
   Object.keys(ab.players).forEach((stem, i) => {
     const b = document.createElement("button");
-    b.innerHTML = `${t(stem, stem)}<kbd>${i + 1}</kbd>`;
+    b.innerHTML = `${ts(stem)}<kbd>${i + 1}</kbd>`;
     b.classList.toggle("on", stem === ab.active);
     b.onclick = () => switchAb(stem);
     box.appendChild(b);
@@ -429,12 +451,13 @@ async function boot() {
   settings = structuredClone(info.defaults);
   const hw = info.hardware.best;
   const hwEl = $("#hw");
-  hwEl.textContent = hw.kind === "cpu" ? `CPU · ${info.hardware.cpu_threads} threads` : `${hw.kind.toUpperCase()} · ${hw.name}`;
+  hwEl.textContent = hw.kind === "cpu" ? `CPU · ${info.hardware.cpu_threads} ${t("threads", "threads")}` : `${hw.kind.toUpperCase()} · ${hw.name}`;
   hwEl.classList.toggle("gpu", hw.kind !== "cpu");
   refreshModels();
-  $("#lang").value = localStorage.getItem("nyx-lang") || "en";
+  $("#lang").innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.name}</option>`).join("");
+  $("#lang").value = currentLang();
   $("#lang").onchange = (e) => { localStorage.setItem("nyx-lang", e.target.value); applyLang(); };
   bindControls(); bindDrop(); bindQueue(); bindAb(); bindLogs(); bindQp(); bindShell();
   renderPresets(); syncControls(); applyLang(); connectEvents();
 }
-boot().catch((e) => { document.body.insertAdjacentHTML("afterbegin", `<p style="color:#ff5c7a;padding:20px">Engine not reachable: ${escapeHtml(e.message)}</p>`); });
+boot().catch((e) => { document.body.insertAdjacentHTML("afterbegin", `<p style="color:#ff5c7a;padding:20px">${t("unreachable", "Engine not reachable")}: ${escapeHtml(e.message)}</p>`); });

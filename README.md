@@ -18,6 +18,7 @@ no quality caps: every feature is free for everyone, and every output is written
 | Naming templates | `{name}`, `{stem}`, `{mode}`, `{preset}`, `{workflow}`, `{format}`, `{sr}`, `{bits}`, `{date}`, `{time}`, `{index}` |
 | Presets | Clean Vocals, Pure Instrumental, Podcast Speech Clarity, Quick Preview, All Stems, Slowed + Reverb, Bass Boost, Speed Up |
 | Logs | Copy or save a full diagnostic report in one click |
+| Languages | English, Turkish, Spanish, Portuguese, French, German, Italian, Russian, Ukrainian, Polish, Arabic (RTL), Hindi, Chinese, Japanese, Korean, Indonesian; follows the system language |
 
 ### Quality guarantees
 
