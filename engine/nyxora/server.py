@@ -22,7 +22,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
-from . import __version__, logs, naming, pipeline
+from . import __version__, logs, naming, pipeline, qualitypack
 from .audio import FORMATS, NATIVE_READ, probe
 from .config import paths
 from .hardware import detect
@@ -216,6 +216,19 @@ def create_app(token: str | None = None) -> FastAPI:
     def local_file(path: str):
         """Stream a local audio file (original input or a finished output) for playback."""
         return FileResponse(check_source(path))
+
+    # ---- quality pack -------------------------------------------------
+    @app.get("/api/qualitypack")
+    def qp_status():
+        return qualitypack.status()
+
+    @app.post("/api/qualitypack/install")
+    def qp_install():
+        return qualitypack.install()
+
+    @app.post("/api/qualitypack/cancel")
+    def qp_cancel():
+        return {"ok": qualitypack.cancel()}
 
     # ---- logs ---------------------------------------------------------
     @app.get("/api/logs", response_class=PlainTextResponse)

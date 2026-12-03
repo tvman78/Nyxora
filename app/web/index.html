@@ -13,7 +13,7 @@
   <div class="brand"><img src="icon.svg" alt=""><span>Nyxora</span></div>
   <div class="top-right">
     <span id="hw" class="badge">…</span>
-    <span id="qp" class="badge"></span>
+    <button id="qp" class="badge"></button>
     <select id="lang" aria-label="Language"><option value="en">English</option><option value="tr">Türkçe</option></select>
     <button id="btnLogs" class="ghost" data-i18n="logs">Logs</button>
   </div>
@@ -67,7 +67,7 @@
       <label class="row"><span data-i18n="rate">Sample rate</span>
         <select id="sample_rate"><option value="source" data-i18n="keep">Keep original</option><option>44100</option><option>48000</option><option>88200</option><option>96000</option><option>192000</option></select></label>
       <label class="col"><span data-i18n="naming">File name template</span><input id="naming" spellcheck="false"><small id="namingEx"></small></label>
-      <label class="col"><span data-i18n="outdir">Output folder</span><input id="output_dir" spellcheck="false"></label>
+      <label class="col"><span data-i18n="outdir">Output folder</span><span class="pick"><input id="output_dir" spellcheck="false"><button id="pickDir" class="ghost" hidden>…</button></span></label>
       <label class="check"><input type="checkbox" id="skip_empty"><span data-i18n="skip_empty">Don't write empty stems</span></label>
     </section>
   </aside>
@@ -124,6 +124,15 @@
   <pre id="logText"></pre>
   <small id="logMsg" class="muted"></small>
 </dialog>
+<dialog id="qpDlg">
+  <div class="dlg-head"><h3 data-i18n="qp_title">Quality Pack</h3><button id="qpClose" class="ghost">✕</button></div>
+  <p data-i18n="qp_text">Studio-grade AI separation (BS/MelBand RoFormer, Demucs v4, MDX, de-reverb). Free, about 3 GB, downloaded once; models are fetched on first use.</p>
+  <p id="qpTarget" class="muted"></p>
+  <div class="bar"><i id="qpBar"></i></div>
+  <p id="qpStep" class="muted"></p>
+  <div class="dlg-foot"><button id="qpInstall" class="primary" data-i18n="qp_install">Install</button><button id="qpCancel" class="ghost" data-i18n="qp_cancel" hidden>Cancel</button></div>
+</dialog>
+<div id="update" class="update" hidden><span id="updateText"></span><button id="updateBtn" class="primary" data-i18n="restart">Restart now</button></div>
 <div id="toast" class="toast"></div>
 <script src="i18n.js"></script>
 <script src="app.js"></script>

@@ -10,7 +10,7 @@
 | UI | Plain HTML/CSS/JS (no build step) | Same UI on desktop and, later, inside the mobile shell |
 | Desktop shell | Electron (Windows 10/11, macOS) | Same toolchain as the other projects; real file paths for drag and drop |
 | Mobile (Android, iOS, iPadOS) | Capacitor shell + native engine with ONNX Runtime Mobile | Python/PyTorch cannot ship on iOS; models are exported to ONNX and run on-device (CoreML / NNAPI execution providers) |
-| Packaging | PyInstaller (engine) + electron-builder (NSIS, DMG) | No Python install required for end users |
+| Packaging | Embeddable CPython + electron-builder (NSIS, DMG) | No Python install required; pip stays available for the in-app Quality Pack |
 
 Hardware found on the development machine: NVIDIA GTX 1050 Ti (4 GB). Pascal cards need the CUDA 12.6
 PyTorch build; chunk length is lowered to fit 4 GB VRAM automatically (`hardware.chunk_seconds`).
@@ -92,6 +92,8 @@ forces the soundfile writer and restores the exact gain, so separation adds no q
 1. **Core engine** (done): I/O, DSP tools, built-in separator, pipeline, queue, API, web UI, tests.
 2. **Quality Pack** (done): PyTorch cu126 + demucs + audio-separator, every core model verified on a GTX 1050 Ti,
    lossless float hand-off, measured-speed progress/ETA.
-3. **Desktop release**: PyInstaller engine build, Electron installers (NSIS, DMG), auto-update via GitHub Releases.
+3. **Desktop release** (Windows done): embeddable CPython runtime + Electron NSIS installer, in-app Quality Pack
+   installer (`qualitypack.py`, pip `--prefix` into %LOCALAPPDATA%\Nyxora\qp so it survives updates), auto-update
+   via GitHub Releases. macOS DMG pending.
 4. **Mobile**: export RoFormer / MDX models to ONNX, native DSP port, Capacitor app for Android and iOS/iPadOS.
 5. **Extras**: waveform/spectrogram view with range selection, karaoke (lead/backing) workflow, pitch shift.

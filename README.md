@@ -33,11 +33,17 @@ no quality caps: every feature is free for everyone, and every output is written
 
 | Platform | Status |
 | --- | --- |
-| Windows 10 / 11 | Engine, UI and Quality Pack (CUDA) working and tested; installer planned |
+| Windows 10 / 11 | Installer with automatic updates; Quality Pack (CUDA) installs from inside the app |
 | macOS (Apple silicon and Intel) | Engine is cross-platform (MPS acceleration); app bundle planned |
 | Android, iPhone, iPad | Planned: on-device engine with ONNX Runtime Mobile (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 
-## Getting started (Windows, development)
+## Download (Windows 10 / 11)
+
+Get **Nyxora-Setup-x.y.z.exe** from [Releases](https://github.com/tvman78/Nyxora/releases) and run it. No admin rights
+or Python needed. For studio-grade AI separation, click **Quality Pack not installed** in the top bar and press
+**Install** (free, about 3 GB, downloaded once, kept across updates).
+
+## Getting started (development)
 
 1. Install Python 3.10 or newer.
 2. Run `Start-Nyxora.bat`. It creates the environment and opens the UI in your browser.
@@ -57,10 +63,16 @@ python -m nyxora info
 ```
 engine/nyxora/   Python engine: I/O, DSP, separation backends, pipeline, queue, local API
 app/web/         UI (HTML/CSS/JS), served by the engine
-app/desktop/     Electron shell for Windows and macOS
+app/desktop/     Electron shell for Windows and macOS (auto-update via GitHub Releases)
+scripts/         Runtime build, version bump and release notes
 assets/icon/     App icon
 docs/            Architecture and roadmap
 ```
+
+## Releasing
+
+`Publish-Update.bat` runs the tests, bumps the version, builds the embedded runtime and installer, pushes a tag and
+publishes the GitHub release that installed apps update from.
 
 ## Tests
 

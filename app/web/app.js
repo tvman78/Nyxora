@@ -212,7 +212,7 @@ function renderJobs() {
     const eta = j.state === "running" && j.eta != null ? ` · ${t("eta", "left")} ${fmtTime(j.eta)}` : "";
     const outs = (j.result?.outputs || []).map((o) => o.skipped
       ? `<li class="skip">${t(o.stem, o.stem)}: ${t("empty", "empty, not written")}</li>`
-      : `<li title="${escapeHtml(o.path)}">${t(o.stem, o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</li>`).join("");
+      : `<li class="${shell && shell.reveal ? "link" : ""}" data-path="${escapeHtml(o.path)}" title="${escapeHtml(o.path)}">${t(o.stem, o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</li>`).join("");
     const notes = (j.result?.notes || []).map((n) => `<div class="note">${escapeHtml(n)}</div>`).join("");
     const active = j.state === "queued" || j.state === "running";
     li.innerHTML = `
@@ -226,6 +226,7 @@ function renderJobs() {
       ${outs ? `<ul class="out">${outs}</ul>` : ""}${notes}
       ${j.error ? `<div class="err">${escapeHtml(j.error)}</div>` : ""}`;
     li.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => jobAction(j.id, b.dataset.a)));
+    if (shell && shell.reveal) li.querySelectorAll("li[data-path]").forEach((x) => (x.onclick = () => shell.reveal(x.dataset.path)));
     li.addEventListener("dragstart", () => li.classList.add("dragging"));
     li.addEventListener("dragend", async () => {
       li.classList.remove("dragging");
@@ -367,6 +368,61 @@ function bindLogs() {
   $("#logSave").onclick = async () => { const r = await api("/api/logs/export", { method: "POST" }); $("#logMsg").textContent = `${t("saved_to", "Saved to")} ${r.path}`; };
 }
 
+// ---------------------------------------------------------------- quality pack
+async function refreshModels() {
+  info = { ...info, ...(await api("/api/info")) };
+  const neural = info.models.filter((m) => m.backend !== "builtin" && m.available).length;
+  const qp = $("#qp");
+  qp.textContent = neural ? `${neural} ${t("models", "AI models")}` : t("qp_missing", "Quality Pack not installed");
+  qp.classList.toggle("warn", !neural);
+  qp.classList.toggle("gpu", !!neural);
+  qp.title = info.models.map((m) => `${m.available ? "✓" : "·"} ${m.id} — ${m.description}`).join("\n");
+}
+
+let qpTimer = null;
+async function pollQp() {
+  const s = await api("/api/qualitypack");
+  const running = s.state === "running";
+  $("#qpBar").style.width = `${s.installed ? 100 : s.percent}%`;
+  $("#qpTarget").textContent = `${t("qp_for", "Build:")} ${s.target.toUpperCase()} · ${s.location}`;
+  $("#qpStep").textContent = s.installed && !running ? t("qp_done", "Quality Pack is installed")
+    : s.error ? `⚠ ${s.error}` : running ? `${s.step} · ${s.detail} · ${Math.round(s.percent)}%` : "";
+  $("#qpInstall").hidden = running || s.installed;
+  $("#qpCancel").hidden = !running;
+  clearTimeout(qpTimer);
+  if (running) qpTimer = setTimeout(pollQp, 1000);
+  else if (s.state === "done") refreshModels();
+}
+
+function bindQp() {
+  $("#qp").onclick = () => { $("#qpDlg").showModal(); pollQp(); };
+  $("#qpClose").onclick = () => $("#qpDlg").close();
+  $("#qpInstall").onclick = async () => { await api("/api/qualitypack/install", { method: "POST" }); pollQp(); };
+  $("#qpCancel").onclick = async () => { await api("/api/qualitypack/cancel", { method: "POST" }); pollQp(); };
+}
+
+// ---------------------------------------------------------------- desktop shell extras
+function bindShell() {
+  if (!shell) return;
+  if (shell.pickFolder) {
+    $("#pickDir").hidden = false;
+    $("#pickDir").onclick = async () => {
+      const dir = await shell.pickFolder($("#output_dir").value);
+      if (dir) { $("#output_dir").value = dir; settings.output_dir = dir; }
+    };
+  }
+  if (shell.onUpdate) {
+    const show = (u) => {
+      const ready = u && u.state === "downloaded";
+      $("#update").hidden = !ready;
+      if (ready) $("#updateText").textContent = `${t("update_ready", "New version ready:")} v${u.version}`;
+    };
+    shell.onUpdate(show);
+    shell.updateStatus().then(show);
+    $("#updateBtn").onclick = () => shell.installUpdate();
+  }
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   info = await api("/api/info");
@@ -375,14 +431,10 @@ async function boot() {
   const hwEl = $("#hw");
   hwEl.textContent = hw.kind === "cpu" ? `CPU · ${info.hardware.cpu_threads} threads` : `${hw.kind.toUpperCase()} · ${hw.name}`;
   hwEl.classList.toggle("gpu", hw.kind !== "cpu");
-  const neural = info.models.filter((m) => m.backend !== "builtin" && m.available).length;
-  const qp = $("#qp");
-  qp.textContent = neural ? `${neural} AI models` : t("qp_missing", "Quality Pack not installed");
-  qp.classList.toggle("warn", !neural);
-  qp.title = info.models.map((m) => `${m.available ? "✓" : "·"} ${m.id} — ${m.description}`).join("\n");
+  refreshModels();
   $("#lang").value = localStorage.getItem("nyx-lang") || "en";
   $("#lang").onchange = (e) => { localStorage.setItem("nyx-lang", e.target.value); applyLang(); };
-  bindControls(); bindDrop(); bindQueue(); bindAb(); bindLogs();
+  bindControls(); bindDrop(); bindQueue(); bindAb(); bindLogs(); bindQp(); bindShell();
   renderPresets(); syncControls(); applyLang(); connectEvents();
 }
 boot().catch((e) => { document.body.insertAdjacentHTML("afterbegin", `<p style="color:#ff5c7a;padding:20px">Engine not reachable: ${escapeHtml(e.message)}</p>`); });

@@ -38,6 +38,17 @@ class Paths:
         return Path(os.environ.get("NYXORA_MODELS", self.root / "models"))
 
     @property
+    def qp(self) -> Path:
+        """Quality Pack prefix (PyTorch + model libraries); survives app updates."""
+        return self.root / "qp"
+
+    @property
+    def qp_site(self) -> Path:
+        if sys.platform == "win32":
+            return self.qp / "Lib" / "site-packages"
+        return self.qp / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+
+    @property
     def inbox(self) -> Path:
         """Files uploaded through the UI (browser drag and drop)."""
         return self.root / "inbox"

@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --bg: #090a0f; --panel: #10121a; --panel2: #161925; --line: #23273a; --text: #e8eaf2; --muted: #8a90a8;
   --blue: #4cc3ff; --violet: #7b5cff; --ok: #3ddc97; --warn: #ffb648; --err: #ff5c7a;
@@ -88,3 +89,11 @@ dialog pre { background: #07080c; border-radius: 8px; padding: 10px; height: 55v
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr; height: auto; }
 }
+button.badge { cursor: pointer; }
+.pick { display: flex; gap: 6px; }
+.pick input { flex: 1; min-width: 0; }
+.dlg-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+#qpDlg { width: min(560px, 92vw); }
+.update { position: fixed; right: 18px; bottom: 18px; display: flex; gap: 12px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.job .out li.link { cursor: pointer; }
+.job .out li.link:hover { color: var(--blue); }

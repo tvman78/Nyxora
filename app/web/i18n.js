@@ -19,6 +19,9 @@ window.I18N = {
     eta: "kalan", uploading: "Yükleniyor", no_files: "Önce bir dosya ekleyin", copied: "Panoya kopyalandı",
     saved_to: "Kaydedildi:", select_file: "Ön izleme için bir dosya seçin", rendering: "Ön izleme hazırlanıyor…",
     empty: "boş, yazılmadı", added: "kuyruğa eklendi", qp_missing: "Kalite Paketi yok", cpu: "CPU",
+    qp_title: "Kalite Paketi", qp_text: "Stüdyo kalitesinde yapay zekâ ayrıştırma (BS/MelBand RoFormer, Demucs v4, MDX, yankı giderme). Ücretsiz, yaklaşık 3 GB, bir kez indirilir; modeller ilk kullanımda alınır.",
+    qp_install: "Kur", qp_cancel: "İptal", qp_done: "Kalite Paketi kurulu", qp_for: "Kurulacak sürüm:", restart: "Yeniden başlat",
+    update_ready: "Yeni sürüm hazır:", models: "yapay zekâ modeli",
   },
 };
 window.t = (key, fallback) => {
