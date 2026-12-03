@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import naming
-from .audio import Audio, load, save
+from .audio import LOSSY, Audio, load, save
 from .config import paths
 from .dsp import cleanup, effects, level
 from .logs import get
@@ -30,7 +30,7 @@ log = get("pipeline")
 # Ordered preferences per workflow/mode; the first installed model wins.
 PLANS: dict[str, dict[str, list[str]]] = {
     "vocals": {
-        "fast": ["mdx-kim2", "htdemucs", "builtin"],
+        "fast": ["htdemucs", "mdx-kim2", "builtin"],
         "balanced": ["melband-roformer", "htdemucs_ft", "builtin"],
         "max": ["bs-roformer", "melband-roformer", "htdemucs_ft", "builtin"],
     },
@@ -134,6 +134,8 @@ def post_process(data: np.ndarray, sr: int, settings: JobSettings, stem: str,
     p = settings.post
     notes: list[str] = []
     out = data
+    # Lossless outputs are only kept from clipping; lossy encoders need ~1 dB for inter-sample peaks.
+    ceiling = p.ceiling_db if p.ceiling_db is not None else (-1.0 if settings.export.format in LOSSY else -0.1)
     if p.dereverb and stem in ("vocals", "speech", "mix"):
         if is_available("dereverb"):
             res = get_backend("dereverb").separate(out, sr, None, cancel)
@@ -153,9 +155,9 @@ def post_process(data: np.ndarray, sr: int, settings: JobSettings, stem: str,
     if p.reverb_mix > 0:
         out = effects.reverb(out, sr, p.reverb_mix, p.reverb_decay)
     if p.normalize in ("peak", "lufs"):
-        target = min(p.normalize_target, p.ceiling_db) if p.normalize == "peak" else p.normalize_target
-        out = level.normalize(out, sr, p.normalize, target, p.ceiling_db)
-    out = level.safe_peak(out, sr, p.ceiling_db)  # silent clipping guard, always on
+        target = min(p.normalize_target, ceiling) if p.normalize == "peak" else p.normalize_target
+        out = level.normalize(out, sr, p.normalize, target, ceiling)
+    out = level.safe_peak(out, sr, ceiling)  # silent clipping guard, always on
     return out, sr, notes
 
 

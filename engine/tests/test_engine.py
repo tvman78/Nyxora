@@ -107,16 +107,17 @@ def test_naming_template(tmp_path):
 
 
 def test_pipeline_vocals_builtin(wav, tmp_path):
-    s = JobSettings.from_dict({"workflow": "vocals", "mode": "fast", "output_dir": str(tmp_path / "out"),
+    s = JobSettings.from_dict({"workflow": "vocals", "mode": "fast", "model": "builtin", "output_dir": str(tmp_path / "out"),
                                "naming": "{name}_{stem}_{mode}", "export": {"format": "flac"}})
     res = pipeline.run(wav, s)
     names = sorted(Path(o.path).name for o in res.outputs if o.path)
+    assert res.model == "builtin"
     assert names == ["Test Song_instrumental_fast.flac", "Test Song_vocals_fast.flac"]
     assert sf.info(res.outputs[0].path).subtype == "PCM_24"
 
 
 def test_pipeline_speech_accepts_default_stem_names(wav, tmp_path):
-    s = JobSettings.from_dict({"workflow": "speech", "output_dir": str(tmp_path)})
+    s = JobSettings.from_dict({"workflow": "speech", "model": "builtin-speech", "output_dir": str(tmp_path)})
     res = pipeline.run(wav, s)
     assert sorted(o.stem for o in res.outputs) == ["background", "speech"]
 
@@ -135,7 +136,7 @@ def test_skip_empty_stem(tmp_path):
     # Pure hard-panned content: no centre signal -> builtin "vocals" should be empty.
     sig = np.stack([0.3 * np.sin(2 * np.pi * 300 * t), 0.3 * np.sin(2 * np.pi * 523 * t + 1)], 1)
     sf.write(p, sig.astype(np.float32), SR)
-    res = pipeline.run(p, JobSettings.from_dict({"output_dir": str(tmp_path / "o")}))
+    res = pipeline.run(p, JobSettings.from_dict({"model": "builtin", "output_dir": str(tmp_path / "o")}))
     voc = next(o for o in res.outputs if o.stem == "vocals")
     assert voc.skipped and voc.path is None
 
@@ -145,7 +146,7 @@ def test_queue_runs_and_cancels(wav, tmp_path):
     events = []
     q.subscribe(events.append)
     q.pause()
-    s = JobSettings.from_dict({"output_dir": str(tmp_path)})
+    s = JobSettings.from_dict({"model": "builtin", "output_dir": str(tmp_path)})
     a, b = q.add(str(wav), s), q.add(str(wav), s)
     q.move(b.id, -1)
     assert q.list()[0]["id"] == b.id
@@ -159,6 +160,16 @@ def test_queue_runs_and_cancels(wav, tmp_path):
 
 
 def test_preview(wav, tmp_path):
-    d = pipeline.preview(wav, JobSettings(), 1.0, 4.0, tmp_path)
+    d = pipeline.preview(wav, JobSettings(model="builtin"), 1.0, 4.0, tmp_path)
     assert set(d["files"]) >= {"original", "vocals", "instrumental"}
     assert abs(sf.info(d["files"]["original"]).duration - 3.0) < 0.05
+
+
+def test_lossless_export_does_not_touch_loud_peaks(tmp_path):
+    p = tmp_path / "loud.wav"
+    x = song(2.0)
+    x = x / np.max(np.abs(x)) * 0.95  # -0.45 dBFS: loud master, but not clipping
+    sf.write(p, x, SR, subtype="FLOAT")
+    res = pipeline.run(p, JobSettings.from_dict({"workflow": "tools", "output_dir": str(tmp_path / "o")}))
+    y = sf.read(res.outputs[0].path, dtype="float32")[0]
+    assert np.max(np.abs(y - x)) < 1e-6

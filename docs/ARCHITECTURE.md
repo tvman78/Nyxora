@@ -71,11 +71,27 @@ These checks run on every request and job without prompts or extra UI:
 
 The UI only shows the outcome (for example "vocals: empty, not written") when it matters to the user.
 
+## Measured performance (GTX 1050 Ti 4 GB, 30 s stereo clip, models cached)
+
+| Model | Time | Peak VRAM | Notes |
+| --- | --- | --- | --- |
+| htdemucs (Fast) | 5 s | 0.6 GB | 4 stems |
+| htdemucs_6s | ~15 s | 0.7 GB | 6 stems; silent stems (e.g. no piano) are detected and skipped |
+| Kim Vocal 2 (MDX) | ~20 s | ONNX | light |
+| MelBand RoFormer (Balanced) | ~114 s (3.8x) | 1.9 GB | vocals + instrumental reconstruct the mix to -146 dB |
+| BS-RoFormer | ~111 s (3.7x) | 1.6 GB | same, lossless |
+| De-reverb (VR) | ~9 s (0.3x) | 1.1 GB | |
+| Clean Vocals preset (Maximum: ensemble + de-reverb) | 276 s | < 2 GB | |
+| Pure Instrumental preset (ensemble + residual cleanup) | 330 s | < 2 GB | |
+
+audio-separator writes 16-bit and peak-normalises by default; Nyxora hands it 32-bit float with 6 dB headroom,
+forces the soundfile writer and restores the exact gain, so separation adds no quantisation or level change.
+
 ## Roadmap
 
 1. **Core engine** (done): I/O, DSP tools, built-in separator, pipeline, queue, API, web UI, tests.
-2. **Quality Pack**: install PyTorch (cu126) + demucs + audio-separator, verify every model in `MODELS`
-   on the GTX 1050 Ti, tune chunk sizes, add per-model progress hooks.
+2. **Quality Pack** (done): PyTorch cu126 + demucs + audio-separator, every core model verified on a GTX 1050 Ti,
+   lossless float hand-off, measured-speed progress/ETA.
 3. **Desktop release**: PyInstaller engine build, Electron installers (NSIS, DMG), auto-update via GitHub Releases.
 4. **Mobile**: export RoFormer / MDX models to ONNX, native DSP port, Capacitor app for Android and iOS/iPadOS.
 5. **Extras**: waveform/spectrogram view with range selection, karaoke (lead/backing) workflow, pitch shift.

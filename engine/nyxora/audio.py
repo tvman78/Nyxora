@@ -75,6 +75,26 @@ def ffmpeg_exe() -> str | None:
         return None
 
 
+def ensure_ffmpeg_on_path() -> str | None:
+    """Expose the bundled ffmpeg as plain `ffmpeg` on PATH (some model libraries call it by name)."""
+    import os
+
+    if shutil.which("ffmpeg"):
+        return shutil.which("ffmpeg")
+    exe = ffmpeg_exe()
+    if not exe:
+        return None
+    from .config import paths
+
+    bin_dir = paths.root / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    target = bin_dir / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+    if not target.exists() or target.stat().st_size != Path(exe).stat().st_size:
+        shutil.copy2(exe, target)
+    os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+    return str(target)
+
+
 def _run_ffmpeg(args: list[str]) -> None:
     exe = ffmpeg_exe()
     if not exe:

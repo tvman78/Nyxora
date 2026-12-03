@@ -20,8 +20,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# "Quality Pack": neural separation models. Install torch first for your GPU (see docs/QUALITY_PACK.md).
-quality = ["demucs>=4.0.1", "audio-separator>=0.30"]
+# "Quality Pack": neural separation models. Install torch first for your GPU (see Install-QualityPack.bat).
+quality = ["demucs>=4.0.1", "audio-separator[gpu]>=0.30", "audioread>=3.0"]
 dev = ["pytest>=8", "httpx>=0.27"]
 
 [project.scripts]

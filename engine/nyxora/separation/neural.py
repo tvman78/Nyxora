@@ -5,6 +5,10 @@ Both backends import their heavy dependencies lazily so the engine starts withou
 from __future__ import annotations
 
 import importlib.util
+import json
+import math
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -78,6 +82,50 @@ class DemucsSeparator(Separator):
         return {k: v.astype(np.float32) for k, v in res.items()}
 
 
+_SPEED_FILE = "speed_factors.json"
+
+
+def _speed_factor(model: str) -> float:
+    """Seconds of processing per second of audio measured on this machine (default: a cautious guess)."""
+    try:
+        return float(json.loads((paths.models / _SPEED_FILE).read_text())[model])
+    except Exception:
+        return 4.0 if detect().best.kind != "cpu" else 20.0
+
+
+def _record_speed(model: str, factor: float) -> None:
+    f = paths.models / _SPEED_FILE
+    try:
+        data = json.loads(f.read_text()) if f.exists() else {}
+        old = data.get(model)
+        data[model] = round(factor if old is None else 0.6 * old + 0.4 * factor, 3)
+        f.write_text(json.dumps(data, indent=1))
+    except Exception:
+        pass
+
+
+class _Ticker:
+    """Advances progress while a library call that reports nothing is running."""
+
+    def __init__(self, progress: Progress | None, start: float, end: float, expected_s: float) -> None:
+        self._stop = threading.Event()
+        if not progress:
+            return
+
+        def run() -> None:
+            t0 = time.time()
+            while not self._stop.wait(0.5):
+                x = (time.time() - t0) / max(expected_s, 1.0)
+                # Linear up to 90 % of the expected time, then creeps so it never claims to be done.
+                frac = 0.9 * x if x < 1 else 0.9 + 0.1 * (1 - math.exp(-(x - 1) * 3))
+                progress(start + (end - start) * min(frac, 0.99), "separating")
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+
 # Output-file stem labels written by audio-separator, mapped to Nyxora stem names.
 _UVR_LABELS = {
     "vocals": "vocals", "instrumental": "instrumental", "no vocals": "instrumental",
@@ -104,21 +152,37 @@ class UVRSeparator(Separator):
     def separate(self, data, sr, progress: Progress | None = None, cancel: CancelToken | None = None):
         from audio_separator.separator import Separator as AS
 
+        from ..audio import ensure_ffmpeg_on_path
         from ..tempfiles import TempWorkspace
+
+        ensure_ffmpeg_on_path()
 
         with TempWorkspace("uvr") as ws:
             src = ws.file("input.wav")
-            sf.write(str(src), data, sr, subtype="FLOAT")  # lossless hand-off
+            # 32-bit float hand-off with 6 dB headroom so the library's peak normaliser never fires;
+            # the exact inverse gain is applied to every stem afterwards (lossless in float).
+            peak = float(np.max(np.abs(data))) if data.size else 0.0
+            gain = 0.5 / peak if peak > 0.5 else 1.0
+            sf.write(str(src), data * gain, sr, subtype="FLOAT")
             if cancel:
                 cancel.check()
             if progress:
                 progress(0.05, f"loading {self.model_file}")
+            # use_soundfile keeps the input's 32-bit float (the default pydub path writes 16-bit).
             sep = AS(output_dir=str(ws.dir), model_file_dir=str(paths.models), output_format="WAV",
-                     sample_rate=sr, normalization_threshold=0.99, log_level=30)
+                     sample_rate=sr, normalization_threshold=1.0, amplification_threshold=0.0,
+                     use_soundfile=True, log_level=30)
             sep.load_model(model_filename=self.model_file)
             if progress:
                 progress(0.15, "separating")
-            files = sep.separate(str(src))
+            duration = data.shape[0] / sr
+            t0 = time.time()
+            ticker = _Ticker(progress, 0.15, 0.95, duration * _speed_factor(self.model_file))
+            try:
+                files = sep.separate(str(src))
+            finally:
+                ticker.stop()
+            _record_speed(self.model_file, (time.time() - t0) / max(duration, 1e-3))
             if cancel:
                 cancel.check()
             out: dict[str, np.ndarray] = {}
@@ -128,6 +192,7 @@ class UVRSeparator(Separator):
                 label = p.stem.split("_(")[-1].split(")")[0].lower() if "_(" in p.stem else p.stem.lower()
                 stem = _UVR_LABELS.get(label, label)
                 arr, osr = sf.read(str(p), dtype="float32", always_2d=True)
+                arr = arr / gain
                 arr = _resample(arr, osr, sr)
                 n = data.shape[0]
                 arr = arr[:n] if arr.shape[0] >= n else np.pad(arr, ((0, n - arr.shape[0]), (0, 0)))

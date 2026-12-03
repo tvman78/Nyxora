@@ -32,7 +32,7 @@ def test_upload_job_and_preview(tmp_path):
     sf.write(p, np.stack([np.sin(2 * np.pi * 220 * t)] * 2, 1).astype(np.float32) * 0.3, 44100)
     with p.open("rb") as fh:
         up = c.post("/api/upload", files={"file": ("a.wav", fh, "audio/wav")}, headers=h).json()
-    r = c.post("/api/preview", json={"source": up["path"], "start": 0, "end": 2}, headers=h).json()
+    r = c.post("/api/preview", json={"source": up["path"], "start": 0, "end": 2, "settings": {"model": "builtin"}}, headers=h).json()
     assert "original" in r["urls"]
     assert c.get(r["urls"]["vocals"], headers=h).status_code == 200
     j = c.post("/api/jobs", json={"sources": [up["path"]], "preset": "bass-boost",

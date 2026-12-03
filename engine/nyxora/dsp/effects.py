@@ -1,4 +1,4 @@
-﻿"""Creative effects: bass boost, slowed / speed-up, reverb."""
+"""Creative effects: bass boost, slowed / speed-up, reverb."""
 from __future__ import annotations
 
 import tempfile
@@ -20,7 +20,7 @@ def bass_boost(data: np.ndarray, sr: int, gain_db: float = 6.0, freq: float = 90
         out = filters.apply(filters.peaking(sr, 50.0, sub_db, q=1.1), out)
     if tighten:
         out = filters.apply(filters.highpass(sr, 22.0, 0.6), out)  # remove inaudible rumble that eats headroom
-    return safe_peak(out, sr)
+    return safe_peak(out, sr, -0.1)
 
 
 def _ratio(rate: float, precision: int = 1000) -> tuple[int, int]:
@@ -111,4 +111,4 @@ def reverb(data: np.ndarray, sr: int, mix: float = 0.25, decay_s: float = 2.4,
     above = np.nonzero(level > 1e-4)[0]
     if above.size:
         out = out[: max(above[-1] + 1, data.shape[0])]
-    return safe_peak(out.astype(np.float32), sr)
+    return safe_peak(out.astype(np.float32), sr, -0.1)

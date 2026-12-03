@@ -27,7 +27,7 @@ class PostProcess:
     reverb_decay: float = 2.6
     normalize: str = "off"            # off | peak | lufs
     normalize_target: float = -14.0
-    ceiling_db: float = -1.0          # clipping guard ceiling (always active)
+    ceiling_db: float | None = None   # clipping guard ceiling; None = auto (-0.1 lossless, -1.0 lossy)
 
 
 @dataclass
@@ -65,7 +65,8 @@ class JobSettings:
         s.post.denoise = min(max(float(s.post.denoise), 0.0), 1.0)
         s.post.reverb_mix = min(max(float(s.post.reverb_mix), 0.0), 1.0)
         s.post.bass_db = min(max(float(s.post.bass_db), -12.0), 18.0)
-        s.post.ceiling_db = min(float(s.post.ceiling_db), -0.1)
+        if s.post.ceiling_db is not None:
+            s.post.ceiling_db = min(float(s.post.ceiling_db), -0.1)
         return s
 
 

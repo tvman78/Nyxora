@@ -33,7 +33,7 @@ no quality caps: every feature is free for everyone, and every output is written
 
 | Platform | Status |
 | --- | --- |
-| Windows 10 / 11 | Engine + UI working (development launcher); installer planned |
+| Windows 10 / 11 | Engine, UI and Quality Pack (CUDA) working and tested; installer planned |
 | macOS (Apple silicon and Intel) | Engine is cross-platform (MPS acceleration); app bundle planned |
 | Android, iPhone, iPad | Planned: on-device engine with ONNX Runtime Mobile (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 
