@@ -23,8 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Apple silicon builds run on macos-14: macos-15 arm64 jobs sat in the queue without ever starting.
-        include: ${{ fromJSON(inputs.arch == 'arm64' && '[{"runner":"macos-14","arch":"arm64","triple":"aarch64-apple-darwin"}]' || inputs.arch == 'x64' && '[{"runner":"macos-15-intel","arch":"x64","triple":"x86_64-apple-darwin"}]' || '[{"runner":"macos-14","arch":"arm64","triple":"aarch64-apple-darwin"},{"runner":"macos-15-intel","arch":"x64","triple":"x86_64-apple-darwin"}]') }}
+        # Apple silicon builds run on macos-latest (macos-14 is retired; macos-15 arm64 jobs sat in the queue).
+        include: ${{ fromJSON(inputs.arch == 'arm64' && '[{"runner":"macos-latest","arch":"arm64","triple":"aarch64-apple-darwin"}]' || inputs.arch == 'x64' && '[{"runner":"macos-15-intel","arch":"x64","triple":"x86_64-apple-darwin"}]' || '[{"runner":"macos-latest","arch":"arm64","triple":"aarch64-apple-darwin"},{"runner":"macos-15-intel","arch":"x64","triple":"x86_64-apple-darwin"}]') }}
     runs-on: ${{ matrix.runner }}
     env:
       GH_TOKEN: ${{ github.token }}
