@@ -36,7 +36,8 @@ def packages() -> list[str]:
     if demucs_only():
         return PACKAGES_DEMUCS_ONLY
     if sys.platform == "darwin":
-        return ["demucs>=4.0.1", "audio-separator>=0.30", "audioread>=3.0"]  # no CUDA extras on macOS
+        # [cpu] pulls in onnxruntime (MDX/VR models); the [gpu] extra is CUDA-only. PyTorch still uses MPS.
+        return ["demucs>=4.0.1", "audio-separator[cpu]>=0.30", "audioread>=3.0"]
     return PACKAGES
 _PROGRESS = re.compile(r"Progress (\d+) of (\d+)")
 _COLLECT = re.compile(r"(?:Downloading|Collecting|Using cached) ([A-Za-z0-9_.\-]+)")

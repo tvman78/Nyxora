@@ -23,6 +23,7 @@ jobs:
       - name: Quality Pack install and real separation (Demucs + MDX)
         run: build/runtime/bin/python3 scripts/ci_verify_quality_pack.py
       - name: Packaged engine from the published DMG starts
+        if: ${{ !cancelled() }}
         run: |
           gh release download --repo "$GITHUB_REPOSITORY" --pattern "*-mac-arm64.dmg" --dir dmg
           hdiutil attach -nobrowse -mountpoint /tmp/nyx dmg/*.dmg
