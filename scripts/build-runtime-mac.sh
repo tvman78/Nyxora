@@ -26,7 +26,8 @@ if [ "$TRIPLE" = "x86_64-apple-darwin" ]; then EXTRA=("numpy<2" "scipy<1.15"); f
 
 "$PY" -m pip install --disable-pip-version-check --no-warn-script-location --upgrade pip
 "$PY" -m pip install --disable-pip-version-check --no-warn-script-location \
-  numpy scipy soundfile imageio-ffmpeg fastapi "uvicorn[standard]" python-multipart "${EXTRA[@]}"
+  numpy scipy soundfile imageio-ffmpeg fastapi "uvicorn[standard]" python-multipart "${EXTRA[@]}" \
+  -c "$ROOT/engine/runtime-constraints.txt"
 cp -R "$ROOT/engine/nyxora" "$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/nyxora"
 
 # Trim what the app never needs, then pre-compile so nothing is written inside the signed bundle later.

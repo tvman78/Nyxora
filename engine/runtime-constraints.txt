@@ -1,0 +1,24 @@
+# Known-good versions of the engine runtime's web stack, shared by the Windows and macOS runtime builds.
+# Bump deliberately (and run the tests) instead of picking up whatever is newest on release day.
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+fastapi==0.165.1
+h11==0.16.0
+httptools==0.9.0
+idna==3.20
+imageio-ffmpeg==0.8.2
+opentelemetry-api==1.45.3
+pydantic==2.14.4
+pydantic-core==2.50.5
+python-dotenv==1.2.4
+python-multipart==0.0.34
+pyyaml==6.0.4
+soundfile==0.14.0
+starlette==1.10.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+uvicorn==0.55.0
+watchfiles==1.3.0
+websockets==17.4

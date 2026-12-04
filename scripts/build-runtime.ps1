@@ -25,7 +25,8 @@ $site = Join-Path $runtime "Lib\site-packages"
 New-Item -ItemType Directory -Force $site | Out-Null
 Write-Host "Installing engine dependencies..."
 & $py -m pip install --disable-pip-version-check --no-warn-script-location --target $site `
-    pip numpy scipy soundfile imageio-ffmpeg fastapi "uvicorn[standard]" python-multipart
+    pip numpy scipy soundfile imageio-ffmpeg fastapi "uvicorn[standard]" python-multipart `
+    -c (Join-Path $PSScriptRoot "..\engine\runtime-constraints.txt")
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 Write-Host "Copying the nyxora engine package..."
 Copy-Item -Recurse (Join-Path $root "engine\nyxora") (Join-Path $site "nyxora")
