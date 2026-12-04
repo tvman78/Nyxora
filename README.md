@@ -49,7 +49,8 @@ or Python needed. For studio-grade AI separation, click **Quality Pack not insta
 
 Get **Nyxora-x.y.z-mac-arm64.dmg** (Apple silicon) or **Nyxora-x.y.z-mac-x64.dmg** (Intel) from
 [Releases](https://github.com/tvman78/Nyxora/releases), open it and drag Nyxora to Applications. The app is ad-hoc signed
-but not notarized by Apple, so on first launch right-click Nyxora in Applications and choose **Open** (or run
+but not notarized by Apple, so macOS blocks the first launch: on macOS 15 or newer open it once, then click **Open Anyway** in
+System Settings > Privacy & Security; on macOS 12-14 right-click Nyxora in Applications and choose **Open** (or run
 `xattr -dr com.apple.quarantine /Applications/Nyxora.app`). To update, install the newer DMG over the old app.
 
 ## Getting started (development)
