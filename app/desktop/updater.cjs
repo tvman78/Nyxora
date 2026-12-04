@@ -1,8 +1,8 @@
 'use strict';
 /* Nyxora automatic updates via GitHub Releases | Made by Tv Man
    The installed Windows app checks at startup and every 4 hours, downloads in the background,
-   and installs when the user presses Restart or quits the app. */
-const { app, ipcMain } = require('electron');
+   and installs when the user presses Restart or quits the app. The Mac app shows a download link instead. */
+const { app, ipcMain, net, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -32,8 +32,34 @@ function notesText(notes) {
     .split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 30).join('\n');
 }
 
+// macOS: self-update needs a paid Apple signature, so the Mac app only tells the user about a new version and
+// opens the matching DMG download (Apple silicon or Intel) from the GitHub release.
+let manualUrl = '';
+const newer = (a, b) => {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+};
+async function checkManual() {
+  try {
+    const res = await net.fetch('https://api.github.com/repos/tvman78/Nyxora/releases/latest',
+      { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Nyxora-app' } });
+    if (!res.ok) return;
+    const rel = await res.json();
+    const version = String(rel.tag_name || '').replace(/^v/, '');
+    const dmg = (rel.assets || []).find((a) => a.name.endsWith(`-mac-${process.arch}.dmg`));
+    if (!dmg || !newer(version, app.getVersion())) return;
+    manualUrl = dmg.browser_download_url;
+    set({ state: 'manual', version, notes: notesText(rel.body) });
+  } catch { /* offline: try again later, silently */ }
+}
+
 function setup() {
-  // macOS self-update requires a paid code signature, so only the packaged Windows app updates itself.
+  if (process.platform === 'darwin' && app.isPackaged) {
+    setTimeout(checkManual, 8000);
+    setInterval(checkManual, 4 * 60 * 60 * 1000).unref();
+    return;
+  }
   if (process.platform !== 'win32' || !app.isPackaged) return;
   if (!fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) return;
   ({ autoUpdater: updater } = require('electron-updater'));
@@ -62,6 +88,7 @@ function registerUpdater(winGetter) {
     try { await updater.checkForUpdates(); return { ok: true }; } catch (err) { set({ state: 'error', error: errorCode(err) }); return { ok: false }; }
   });
   ipcMain.handle('update-install', () => {
+    if (state.state === 'manual' && /^https:\/\/github\.com\//.test(manualUrl)) { shell.openExternal(manualUrl); return { ok: true }; }
     if (!updater || state.state !== 'downloaded') return { ok: false };
     setImmediate(() => updater.quitAndInstall(true, true));
     return { ok: true };

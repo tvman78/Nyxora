@@ -436,8 +436,11 @@ function bindShell() {
   if (shell.onUpdate) {
     const show = (u) => {
       const ready = u && u.state === "downloaded";
-      $("#update").hidden = !ready;
+      const manual = u && u.state === "manual";
+      $("#update").hidden = !(ready || manual);
       if (ready) $("#updateText").textContent = `${t("update_ready", "New version ready:")} v${u.version}`;
+      if (manual) $("#updateText").textContent = `${t("update_available", "New version available:")} v${u.version}`;
+      $("#updateBtn").textContent = manual ? t("download", "Download") : t("restart", "Restart now");
     };
     shell.onUpdate(show);
     shell.updateStatus().then(show);
