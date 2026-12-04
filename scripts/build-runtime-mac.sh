@@ -48,14 +48,14 @@ if [ "$CROSS" = 1 ]; then
   "$HOSTPY" -m pip install --disable-pip-version-check --no-warn-script-location --upgrade \
     --target "$SITE" --only-binary=:all: --implementation cp --python-version 3.12 --abi cp312 --abi abi3 --abi none \
     "${PLATS[@]}" --platform any \
-    numpy scipy soundfile imageio-ffmpeg fastapi "uvicorn[standard]" python-multipart "${EXTRA[@]}" \
+    numpy scipy soundfile imageio-ffmpeg fastapi "uvicorn[standard]" python-multipart ${EXTRA[@]+"${EXTRA[@]}"} \
     -c "$ROOT/engine/runtime-constraints.txt"
   rm -rf "$SITE/bin"
   PYC="$HOSTPY"
 else
   "$PY" -m pip install --disable-pip-version-check --no-warn-script-location --upgrade pip
   "$PY" -m pip install --disable-pip-version-check --no-warn-script-location \
-    numpy scipy soundfile imageio-ffmpeg fastapi "uvicorn[standard]" python-multipart "${EXTRA[@]}" \
+    numpy scipy soundfile imageio-ffmpeg fastapi "uvicorn[standard]" python-multipart ${EXTRA[@]+"${EXTRA[@]}"} \
     -c "$ROOT/engine/runtime-constraints.txt"
   PYC="$PY"
 fi
