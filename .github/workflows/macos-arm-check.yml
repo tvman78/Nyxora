@@ -1,0 +1,35 @@
+# Runs the engine natively on an Apple silicon Mac: tests, full Quality Pack install and real separations.
+# Separate from the DMG build because GitHub's arm64 macOS runners are often unavailable; start it by hand.
+name: Check on Apple silicon
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  apple-silicon:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build engine runtime (native arm64)
+        run: bash scripts/build-runtime-mac.sh aarch64-apple-darwin
+      - name: Engine tests
+        run: |
+          build/runtime/bin/python3 -m pip install --target build/testdeps pytest httpx
+          PYTHONPATH=build/testdeps build/runtime/bin/python3 -m pytest -q engine/tests -p no:cacheprovider
+      - name: Quality Pack install and real separation (Demucs + MDX)
+        run: build/runtime/bin/python3 scripts/ci_verify_quality_pack.py
+      - name: Packaged engine from the published DMG starts
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern "*-mac-arm64.dmg" --dir dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/nyx dmg/*.dmg
+          RES=/tmp/nyx/Nyxora.app/Contents/Resources
+          codesign --verify --deep --strict /tmp/nyx/Nyxora.app
+          NYXORA_WEB="$RES/web" NYXORA_TOKEN=ci NYXORA_HOME="$RUNNER_TEMP/nyx" PYTHONDONTWRITEBYTECODE=1 \
+            "$RES/runtime/bin/python3" -I -m nyxora serve --port 47891 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:47891/api/health && break; sleep 1; done
+          curl -fs -H "x-nyxora-token: ci" http://127.0.0.1:47891/api/info | head -c 300; echo
+          kill %1
