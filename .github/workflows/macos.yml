@@ -23,8 +23,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Apple silicon builds run on macos-latest (macos-14 is retired; macos-15 arm64 jobs sat in the queue).
-        include: ${{ fromJSON(inputs.arch == 'arm64' && '[{"runner":"macos-latest","arch":"arm64","triple":"aarch64-apple-darwin"}]' || inputs.arch == 'x64' && '[{"runner":"macos-15-intel","arch":"x64","triple":"x86_64-apple-darwin"}]' || '[{"runner":"macos-latest","arch":"arm64","triple":"aarch64-apple-darwin"},{"runner":"macos-15-intel","arch":"x64","triple":"x86_64-apple-darwin"}]') }}
+        # GitHub's Apple silicon runners were not available ("capacity constraints": jobs were never picked up),
+        # so the Apple silicon DMG is cross-built on an Intel Mac. Cross builds cannot run the engine, so their
+        # test steps are skipped and the build instead checks every native module targets arm64.
+        include: ${{ fromJSON(inputs.arch == 'arm64' && '[{"runner":"macos-15-intel","arch":"arm64","triple":"aarch64-apple-darwin","cross":true}]' || inputs.arch == 'x64' && '[{"runner":"macos-15-intel","arch":"x64","triple":"x86_64-apple-darwin","cross":false}]' || '[{"runner":"macos-15-intel","arch":"arm64","triple":"aarch64-apple-darwin","cross":true},{"runner":"macos-15-intel","arch":"x64","triple":"x86_64-apple-darwin","cross":false}]') }}
     runs-on: ${{ matrix.runner }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -38,11 +40,13 @@ jobs:
         run: bash scripts/build-runtime-mac.sh ${{ matrix.triple }}
 
       - name: Engine tests (bundled runtime)
+        if: ${{ !matrix.cross }}
         run: |
           build/runtime/bin/python3 -m pip install --target build/testdeps pytest httpx
           PYTHONPATH=build/testdeps build/runtime/bin/python3 -m pytest -q engine/tests -p no:cacheprovider
 
       - name: Quality Pack install and real separation
+        if: ${{ !matrix.cross }}
         # Intel Macs get the Demucs-only Quality Pack (PyTorch 2.2); Apple silicon gets every model.
         run: build/runtime/bin/python3 scripts/ci_verify_quality_pack.py
 
@@ -53,7 +57,16 @@ jobs:
           npm ci
           npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
 
+      - name: Check the cross-built app bundle
+        if: ${{ matrix.cross }}
+        run: |
+          APP=$(ls -d release/mac*/Nyxora.app | head -1)
+          lipo -archs "$APP/Contents/MacOS/Nyxora"
+          lipo -archs "$APP/Contents/Resources/runtime/bin/python3.12"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
       - name: Smoke test the packaged app's engine
+        if: ${{ !matrix.cross }}
         run: |
           APP=$(ls -d release/mac*/Nyxora.app | head -1)
           RES="$APP/Contents/Resources"
