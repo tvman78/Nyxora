@@ -35,7 +35,8 @@ no quality caps: every feature is free for everyone, and every output is written
 | Platform | Status |
 | --- | --- |
 | Windows 10 / 11 | Installer with automatic updates; Quality Pack (CUDA) installs from inside the app |
-| macOS (Apple silicon and Intel) | Engine is cross-platform (MPS acceleration); app bundle planned |
+| macOS 12+ (Intel) | DMG, tested in CI; Quality Pack includes Demucs v4 (PyTorch for Intel Macs stops at 2.2) |
+| macOS 12+ (Apple silicon) | DMG, preview: cross-built on Intel and not yet tested on an Apple silicon Mac |
 | Android, iPhone, iPad | Planned: on-device engine with ONNX Runtime Mobile (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 
 ## Download (Windows 10 / 11)
@@ -43,6 +44,13 @@ no quality caps: every feature is free for everyone, and every output is written
 Get **Nyxora-Setup-x.y.z.exe** from [Releases](https://github.com/tvman78/Nyxora/releases) and run it. No admin rights
 or Python needed. For studio-grade AI separation, click **Quality Pack not installed** in the top bar and press
 **Install** (free, about 3 GB, downloaded once, kept across updates).
+
+## Download (macOS)
+
+Get **Nyxora-x.y.z-mac-arm64.dmg** (Apple silicon) or **Nyxora-x.y.z-mac-x64.dmg** (Intel) from
+[Releases](https://github.com/tvman78/Nyxora/releases), open it and drag Nyxora to Applications. The app is ad-hoc signed
+but not notarized by Apple, so on first launch right-click Nyxora in Applications and choose **Open** (or run
+`xattr -dr com.apple.quarantine /Applications/Nyxora.app`). To update, install the newer DMG over the old app.
 
 ## Getting started (development)
 
