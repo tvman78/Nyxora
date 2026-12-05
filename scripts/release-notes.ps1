@@ -12,6 +12,8 @@ $lines += @("", "## Install", "",
     "",
     "Android 7+ (preview): download **Nyxora-$($Tag.TrimStart('v'))-android.apk** on your phone and open it (added a few minutes after the release by the Android build). Everything runs on the phone; tap **Quality Pack not installed** to download the AI model (about 67 MB). To update, install the newer APK over the old one.",
     "",
+    "iPhone and iPad, iOS 16.4+ (preview): **Nyxora-$($Tag.TrimStart('v'))-ios-unsigned.ipa** is unsigned, so install it with a sideloading tool such as AltStore or Sideloadly (it signs the app with your own Apple ID). AI separation runs on the device and takes a few minutes per song.",
+    "",
     "For studio-grade AI separation on desktop, click **Quality Pack not installed** in the top bar and press **Install** (free, about 3 GB, downloaded once).",
     "",
     "Windows SmartScreen may warn because the installer is not code-signed: choose **More info > Run anyway**.")

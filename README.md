@@ -38,7 +38,7 @@ no quality caps: every feature is free for everyone, and every output is written
 | macOS 12+ (Intel) | DMG, tested in CI; Quality Pack includes Demucs v4 (PyTorch for Intel Macs stops at 2.2) |
 | macOS 12+ (Apple silicon) | DMG, preview: cross-built on Intel and not yet tested on an Apple silicon Mac |
 | Android 7+ | APK, preview: on-device engine (MDX vocal/instrumental separation with ONNX Runtime, all effects), tested in CI and in a phone-sized browser, not yet on a real phone |
-| iPhone, iPad | Planned: same on-device engine |
+| iPhone, iPad (iOS 16.4+) | Unsigned IPA, preview: same on-device app, separation runs with ONNX Runtime Web (slower than Android's native engine); built in CI, not yet tested on a device. Install with a sideloading tool |
 
 ## Download (Windows 10 / 11)
 
@@ -61,6 +61,13 @@ Android asks once to allow installs from your browser or file manager. Everythin
 separation tap **Quality Pack not installed** and **Install** (one model, about 67 MB). Phones separate vocals and
 instrumental; multi-stem separation and de-reverb need the desktop app. Saved files go to **Documents/Nyxora**; tap a
 finished file to share it. To update, install the newer APK over the old one.
+
+## Download (iPhone and iPad)
+
+Get **Nyxora-x.y.z-ios-unsigned.ipa** from [Releases](https://github.com/tvman78/Nyxora/releases). Apple only installs signed
+apps, so install it with a sideloading tool such as AltStore or Sideloadly, which signs it with your own Apple ID (free
+Apple IDs must refresh the app every 7 days). Saved files appear in the Files app under **On My iPhone > Nyxora**. AI
+separation runs on the device with ONNX Runtime Web: expect a few minutes per song.
 
 ## Getting started (development)
 
@@ -92,8 +99,8 @@ docs/            Architecture and roadmap
 ## Releasing
 
 `Publish-Update.bat` runs the tests, bumps the version, builds the embedded runtime and installer, pushes a tag and
-publishes the GitHub release that installed apps update from. Publishing the release starts the macOS and Android builds,
-which attach the DMGs and the APK to it.
+publishes the GitHub release that installed apps update from. Publishing the release starts the macOS, Android and iOS builds,
+which attach the DMGs, the APK and the IPA to it.
 
 ## Tests
 
