@@ -53,5 +53,8 @@ let manifest = readFileSync(manifestPath, "utf8");
 manifest = manifest.replace(/<application/, '<application\n        android:largeHeap="true"\n        android:requestLegacyExternalStorage="true"');
 if (!manifest.includes("WRITE_EXTERNAL_STORAGE"))
   manifest = manifest.replace(/<\/manifest>/, '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n</manifest>');
+// in-app updates: Android asks the user before installing the downloaded APK
+if (!manifest.includes("REQUEST_INSTALL_PACKAGES"))
+  manifest = manifest.replace(/<\/manifest>/, '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>');
 writeFileSync(manifestPath, manifest);
 console.log(`Android project ready: ${pkg} ${version}, onnxruntime-android ${ORT}`);

@@ -436,17 +436,33 @@ function bindShell() {
     };
   }
   if (shell.onUpdate) {
+    let asked = false; // the user pressed "Check for updates" and is waiting for an answer
     const show = (u) => {
-      const ready = u && u.state === "downloaded";
-      const manual = u && u.state === "manual";
-      $("#update").hidden = !(ready || manual);
+      if (!u) return;
+      const ready = u.state === "downloaded", manual = u.state === "manual", loading = u.state === "downloading";
+      $("#update").hidden = !(ready || manual || loading);
+      $("#updateBtn").hidden = loading;
       if (ready) $("#updateText").textContent = `${t("update_ready", "New version ready:")} v${u.version}`;
       if (manual) $("#updateText").textContent = `${t("update_available", "New version available:")} v${u.version}`;
-      $("#updateBtn").textContent = manual ? t("download", "Download") : t("restart", "Restart now");
+      if (loading) $("#updateText").textContent = `${t("update_downloading", "Downloading update")} v${u.version} · ${u.percent || 0}%`;
+      $("#updateBtn").textContent = u.action === "install" ? t("install_update", "Install") : manual ? t("download", "Download") : t("restart", "Restart now");
+      if (u.state === "error" && u.error === "install") toast(t("update_install_failed", "The update could not be installed"), 4000);
+      if (!asked || u.state === "checking") return;
+      asked = false;
+      if (u.state === "none") toast(`${t("up_to_date", "Nyxora is up to date")} (v${u.current})`, 3500);
+      else if (u.state === "error" && u.error !== "install") toast(t("update_check_failed", "Could not check for updates. Check your internet connection."), 4500);
     };
     shell.onUpdate(show);
     shell.updateStatus().then(show);
     $("#updateBtn").onclick = () => shell.installUpdate();
+    if (shell.checkUpdate) {
+      $("#btnUpdate").hidden = false;
+      $("#btnUpdate").onclick = async () => {
+        asked = true;
+        toast(t("checking_updates", "Checking for updates…"), 8000);
+        await shell.checkUpdate();
+      };
+    }
   }
 }
 

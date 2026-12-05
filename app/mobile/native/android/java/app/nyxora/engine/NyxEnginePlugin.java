@@ -2,8 +2,13 @@ package app.nyxora.engine;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -205,6 +210,104 @@ public class NyxEnginePlugin extends Plugin {
     public void cancelSeparate(PluginCall call) {
         cancelSeparate.set(true);
         call.resolve();
+    }
+
+    // ------------------------------------------------------------------ app updates (APK from GitHub releases)
+    private File updateFile() {
+        File d = new File(getContext().getCacheDir(), "updates");
+        d.mkdirs();
+        return new File(d, "Nyxora-update.apk");
+    }
+
+    @SuppressWarnings("deprecation")
+    private static java.util.Set<String> signatures(PackageInfo info) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        android.content.pm.Signature[] sigs;
+        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null) {
+            sigs = info.signingInfo.hasMultipleSigners() ? info.signingInfo.getApkContentsSigners() : info.signingInfo.getSigningCertificateHistory();
+        } else {
+            sigs = info.signatures;
+        }
+        if (sigs != null) for (android.content.pm.Signature s : sigs) out.add(s.toCharsString());
+        return out;
+    }
+
+    @SuppressWarnings("deprecation")
+    private PackageInfo packageInfo(String archive) throws Exception {
+        PackageManager pm = getContext().getPackageManager();
+        int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo info = archive == null ? pm.getPackageInfo(getContext().getPackageName(), flags) : pm.getPackageArchiveInfo(archive, flags);
+        if (info != null && archive != null && signatures(info).isEmpty()) info = pm.getPackageArchiveInfo(archive, PackageManager.GET_SIGNATURES);
+        if (info == null) throw new Exception("not a valid app package");
+        return info;
+    }
+
+    @PluginMethod
+    public void downloadUpdate(PluginCall call) {
+        final String url = call.getString("url");
+        final long bytes = call.getLong("bytes", 0L);
+        if (url == null || !url.startsWith("https://github.com/tvman78/Nyxora/releases/download/")) {
+            call.reject("updates are only downloaded from the Nyxora GitHub releases");
+            return;
+        }
+        downloader.execute(() -> {
+            File target = updateFile();
+            try {
+                target.delete();
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(60000);
+                c.setInstanceFollowRedirects(true);
+                if (c.getResponseCode() != 200) throw new Exception("download failed: HTTP " + c.getResponseCode());
+                long total = bytes > 0 ? bytes : Math.max(1, c.getContentLengthLong());
+                long got = 0, last = 0;
+                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(target)) {
+                    byte[] buf = new byte[1 << 16];
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        out.write(buf, 0, n);
+                        got += n;
+                        long now = System.currentTimeMillis();
+                        if (now - last > 250) {
+                            last = now;
+                            JSObject p = new JSObject();
+                            p.put("received", got);
+                            p.put("percent", Math.min(99, got * 100 / total));
+                            notifyListeners("updateProgress", p);
+                        }
+                    }
+                }
+                if (bytes > 0 && target.length() != bytes) throw new Exception("download incomplete (" + target.length() + " of " + bytes + " bytes)");
+                // Only hand Android an APK of this same app, signed with this app's key.
+                PackageInfo mine = packageInfo(null), next = packageInfo(target.getAbsolutePath());
+                if (!mine.packageName.equals(next.packageName)) throw new Exception("the download is a different app");
+                java.util.Set<String> a = signatures(mine), b = signatures(next);
+                if (a.isEmpty() || !a.equals(b)) throw new Exception("the download is not signed with the Nyxora key");
+                JSObject r = new JSObject();
+                r.put("path", target.getAbsolutePath());
+                r.put("version", next.versionName);
+                call.resolve(r);
+            } catch (Exception e) {
+                target.delete();
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
+    @PluginMethod
+    public void installUpdate(PluginCall call) {
+        try {
+            File apk = updateFile();
+            if (!apk.isFile()) throw new Exception("no downloaded update");
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            // Android asks the user to confirm (and, the first time, to allow installs from Nyxora).
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(String.valueOf(e.getMessage()));
+        }
     }
 
     @PluginMethod

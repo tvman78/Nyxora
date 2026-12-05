@@ -5,7 +5,7 @@
   const L = {};
 
   L.en = { name: "English", s: {
-    update_available: "New version available:", download: "Download",
+    update_available: "New version available:", download: "Download", check_updates: "Check for updates", checking_updates: "Checking for updates…", up_to_date: "Nyxora is up to date", update_downloading: "Downloading update", install_update: "Install", update_check_failed: "Could not check for updates. Check your internet connection.", update_install_failed: "The update could not be installed",
     qp_demucs_only: "On Intel Macs the Quality Pack includes Demucs v4; RoFormer, MDX and de-reverb models need an Apple silicon Mac.",
     logs: "Logs", presets: "Presets", workflow: "Workflow", wf_vocals: "Vocals / Instrumental", wf_speech: "Speech / Music",
     wf_stems: "Multi-stem", wf_tools: "Audio tools", quality: "Quality", m_fast: "Fast", m_balanced: "Balanced", m_max: "Maximum",
@@ -32,7 +32,7 @@
   P: ["Clean Vocals", "Pure Instrumental", "Podcast Speech Clarity", "Quick Preview", "All Stems", "Slowed + Reverb", "Bass Boost", "Speed Up"] };
 
   L.tr = { name: "Türkçe", s: {
-    update_available: "Yeni sürüm var:", download: "İndir",
+    update_available: "Yeni sürüm var:", download: "İndir", check_updates: "Güncellemeleri denetle", checking_updates: "Güncellemeler denetleniyor…", up_to_date: "Nyxora güncel", update_downloading: "Güncelleme indiriliyor", install_update: "Kur", update_check_failed: "Güncellemeler denetlenemedi. İnternet bağlantınızı kontrol edin.", update_install_failed: "Güncelleme kurulamadı",
     qp_demucs_only: "Intel Mac'lerde Kalite Paketi Demucs v4 içerir; RoFormer, MDX ve yankı giderme modelleri Apple Silicon Mac gerektirir.",
     logs: "Günlük", presets: "Hazır ayarlar", workflow: "İş akışı", wf_vocals: "Vokal / Enstrüman", wf_speech: "Konuşma / Müzik",
     wf_stems: "Çoklu kanal", wf_tools: "Ses araçları", quality: "Kalite", m_fast: "Hızlı", m_balanced: "Dengeli", m_max: "Maksimum",
@@ -60,7 +60,7 @@
   P: ["Temiz Vokal", "Saf Altyapı", "Podcast Konuşma Netleştirme", "Hızlı Ön İzleme", "Tüm Kanallar", "Slowed + Reverb", "Bass Boost", "Hızlandır"] };
 
   L.es = { name: "Español", s: {
-    update_available: "Nueva versión disponible:", download: "Descargar",
+    update_available: "Nueva versión disponible:", download: "Descargar", check_updates: "Buscar actualizaciones", checking_updates: "Buscando actualizaciones…", up_to_date: "Nyxora está actualizado", update_downloading: "Descargando actualización", install_update: "Instalar", update_check_failed: "No se pudo buscar actualizaciones. Revisa tu conexión a internet.", update_install_failed: "No se pudo instalar la actualización",
     qp_demucs_only: "En los Mac con Intel, el paquete de calidad incluye Demucs v4; los modelos RoFormer, MDX y de eliminación de reverberación requieren un Mac con Apple silicon.",
     logs: "Registros", presets: "Ajustes predefinidos", workflow: "Flujo de trabajo", wf_vocals: "Voz / Instrumental",
     wf_speech: "Voz hablada / Música", wf_stems: "Multipista", wf_tools: "Herramientas de audio", quality: "Calidad",
@@ -91,7 +91,7 @@
   P: ["Voz limpia", "Instrumental puro", "Claridad de voz para pódcast", "Vista previa rápida", "Todas las pistas", "Slowed + Reverb", "Realce de graves", "Acelerar"] };
 
   L.pt = { name: "Português", s: {
-    update_available: "Nova versão disponível:", download: "Baixar",
+    update_available: "Nova versão disponível:", download: "Baixar", check_updates: "Verificar atualizações", checking_updates: "Verificando atualizações…", up_to_date: "O Nyxora está atualizado", update_downloading: "Baixando atualização", install_update: "Instalar", update_check_failed: "Não foi possível verificar atualizações. Verifique sua conexão com a internet.", update_install_failed: "Não foi possível instalar a atualização",
     qp_demucs_only: "Em Macs Intel, o Pacote de Qualidade inclui o Demucs v4; os modelos RoFormer, MDX e de remoção de reverberação exigem um Mac com Apple silicon.",
     logs: "Registros", presets: "Predefinições", workflow: "Fluxo de trabalho", wf_vocals: "Vocal / Instrumental",
     wf_speech: "Fala / Música", wf_stems: "Multipistas", wf_tools: "Ferramentas de áudio", quality: "Qualidade", m_fast: "Rápido",
@@ -123,7 +123,7 @@
   P: ["Vocal limpo", "Instrumental puro", "Clareza de fala para podcast", "Prévia rápida", "Todas as faixas", "Slowed + Reverb", "Reforço de graves", "Acelerar"] };
 
   L.fr = { name: "Français", s: {
-    update_available: "Nouvelle version disponible :", download: "Télécharger",
+    update_available: "Nouvelle version disponible :", download: "Télécharger", check_updates: "Rechercher des mises à jour", checking_updates: "Recherche de mises à jour…", up_to_date: "Nyxora est à jour", update_downloading: "Téléchargement de la mise à jour", install_update: "Installer", update_check_failed: "Impossible de rechercher des mises à jour. Vérifiez votre connexion internet.", update_install_failed: "La mise à jour n'a pas pu être installée",
     qp_demucs_only: "Sur les Mac Intel, le Pack Qualité comprend Demucs v4 ; les modèles RoFormer, MDX et de suppression de réverbération nécessitent un Mac Apple silicon.",
     logs: "Journaux", presets: "Préréglages", workflow: "Mode", wf_vocals: "Voix / Instrumental", wf_speech: "Parole / Musique",
     wf_stems: "Multipiste", wf_tools: "Outils audio", quality: "Qualité", m_fast: "Rapide", m_balanced: "Équilibrée",
@@ -155,7 +155,7 @@
   P: ["Voix propre", "Instrumental pur", "Clarté de la parole (podcast)", "Aperçu rapide", "Toutes les pistes", "Slowed + Reverb", "Renfort des basses", "Accélérer"] };
 
   L.de = { name: "Deutsch", s: {
-    update_available: "Neue Version verfügbar:", download: "Herunterladen",
+    update_available: "Neue Version verfügbar:", download: "Herunterladen", check_updates: "Nach Updates suchen", checking_updates: "Suche nach Updates…", up_to_date: "Nyxora ist auf dem neuesten Stand", update_downloading: "Update wird heruntergeladen", install_update: "Installieren", update_check_failed: "Updates konnten nicht geprüft werden. Prüfe deine Internetverbindung.", update_install_failed: "Das Update konnte nicht installiert werden",
     qp_demucs_only: "Auf Intel-Macs enthält das Qualitätspaket Demucs v4; RoFormer-, MDX- und Hallentfernungsmodelle benötigen einen Mac mit Apple Silicon.",
     logs: "Protokoll", presets: "Voreinstellungen", workflow: "Arbeitsablauf", wf_vocals: "Gesang / Instrumental",
     wf_speech: "Sprache / Musik", wf_stems: "Mehrspur", wf_tools: "Audio-Werkzeuge", quality: "Qualität", m_fast: "Schnell",
@@ -188,7 +188,7 @@
   P: ["Sauberer Gesang", "Reines Instrumental", "Podcast-Sprachklarheit", "Schnellvorschau", "Alle Spuren", "Slowed + Reverb", "Bassverstärkung", "Beschleunigen"] };
 
   L.it = { name: "Italiano", s: {
-    update_available: "Nuova versione disponibile:", download: "Scarica",
+    update_available: "Nuova versione disponibile:", download: "Scarica", check_updates: "Cerca aggiornamenti", checking_updates: "Ricerca aggiornamenti…", up_to_date: "Nyxora è aggiornato", update_downloading: "Download dell'aggiornamento", install_update: "Installa", update_check_failed: "Impossibile cercare aggiornamenti. Controlla la connessione a internet.", update_install_failed: "Impossibile installare l'aggiornamento",
     qp_demucs_only: "Sui Mac Intel il Pacchetto Qualità include Demucs v4; i modelli RoFormer, MDX e di rimozione del riverbero richiedono un Mac con Apple silicon.",
     logs: "Registro", presets: "Preimpostazioni", workflow: "Modalità", wf_vocals: "Voce / Strumentale",
     wf_speech: "Parlato / Musica", wf_stems: "Multitraccia", wf_tools: "Strumenti audio", quality: "Qualità", m_fast: "Veloce",
@@ -220,7 +220,7 @@
   P: ["Voce pulita", "Strumentale puro", "Chiarezza voce podcast", "Anteprima rapida", "Tutte le tracce", "Slowed + Reverb", "Potenziamento bassi", "Accelera"] };
 
   L.ru = { name: "Русский", s: {
-    update_available: "Доступна новая версия:", download: "Скачать",
+    update_available: "Доступна новая версия:", download: "Скачать", check_updates: "Проверить обновления", checking_updates: "Проверка обновлений…", up_to_date: "Nyxora обновлена", update_downloading: "Загрузка обновления", install_update: "Установить", update_check_failed: "Не удалось проверить обновления. Проверьте подключение к интернету.", update_install_failed: "Не удалось установить обновление",
     qp_demucs_only: "На Mac с Intel пакет качества включает Demucs v4; для моделей RoFormer, MDX и удаления реверберации нужен Mac на Apple silicon.",
     logs: "Журнал", presets: "Пресеты", workflow: "Режим работы", wf_vocals: "Вокал / Минус", wf_speech: "Речь / Музыка",
     wf_stems: "Многодорожечный", wf_tools: "Аудиоинструменты", quality: "Качество", m_fast: "Быстро",
@@ -251,7 +251,7 @@
   P: ["Чистый вокал", "Чистый минус", "Чёткая речь для подкаста", "Быстрое превью", "Все дорожки", "Slowed + Reverb", "Усиление баса", "Ускорить"] };
 
   L.uk = { name: "Українська", s: {
-    update_available: "Доступна нова версія:", download: "Завантажити",
+    update_available: "Доступна нова версія:", download: "Завантажити", check_updates: "Перевірити оновлення", checking_updates: "Перевірка оновлень…", up_to_date: "Nyxora оновлено", update_downloading: "Завантаження оновлення", install_update: "Встановити", update_check_failed: "Не вдалося перевірити оновлення. Перевірте з'єднання з інтернетом.", update_install_failed: "Не вдалося встановити оновлення",
     qp_demucs_only: "На Mac з Intel пакет якості містить Demucs v4; для моделей RoFormer, MDX і видалення реверберації потрібен Mac на Apple silicon.",
     logs: "Журнал", presets: "Пресети", workflow: "Режим роботи", wf_vocals: "Вокал / Мінус", wf_speech: "Мовлення / Музика",
     wf_stems: "Багатодоріжковий", wf_tools: "Аудіоінструменти", quality: "Якість", m_fast: "Швидко",
@@ -283,7 +283,7 @@
   P: ["Чистий вокал", "Чистий мінус", "Чітке мовлення для подкасту", "Швидке прев'ю", "Усі доріжки", "Slowed + Reverb", "Підсилення басу", "Прискорити"] };
 
   L.pl = { name: "Polski", s: {
-    update_available: "Dostępna nowa wersja:", download: "Pobierz",
+    update_available: "Dostępna nowa wersja:", download: "Pobierz", check_updates: "Sprawdź aktualizacje", checking_updates: "Sprawdzanie aktualizacji…", up_to_date: "Nyxora jest aktualna", update_downloading: "Pobieranie aktualizacji", install_update: "Zainstaluj", update_check_failed: "Nie udało się sprawdzić aktualizacji. Sprawdź połączenie z internetem.", update_install_failed: "Nie udało się zainstalować aktualizacji",
     qp_demucs_only: "Na komputerach Mac z procesorem Intel Pakiet Jakości zawiera Demucs v4; modele RoFormer, MDX i usuwania pogłosu wymagają Maca z Apple silicon.",
     logs: "Dziennik", presets: "Ustawienia gotowe", workflow: "Tryb pracy", wf_vocals: "Wokal / Podkład",
     wf_speech: "Mowa / Muzyka", wf_stems: "Wielościeżkowy", wf_tools: "Narzędzia audio", quality: "Jakość", m_fast: "Szybki",
@@ -314,7 +314,7 @@
   P: ["Czysty wokal", "Czysty podkład", "Wyraźna mowa (podcast)", "Szybki podgląd", "Wszystkie ścieżki", "Slowed + Reverb", "Wzmocnienie basu", "Przyspiesz"] };
 
   L.ar = { name: "العربية", rtl: true, s: {
-    update_available: "يتوفر إصدار جديد:", download: "تنزيل",
+    update_available: "يتوفر إصدار جديد:", download: "تنزيل", check_updates: "التحقق من التحديثات", checking_updates: "جارٍ التحقق من التحديثات…", up_to_date: "Nyxora محدّث", update_downloading: "جارٍ تنزيل التحديث", install_update: "تثبيت", update_check_failed: "تعذّر التحقق من التحديثات. تحقّق من اتصالك بالإنترنت.", update_install_failed: "تعذّر تثبيت التحديث",
     qp_demucs_only: "على أجهزة Mac بمعالج Intel تتضمن حزمة الجودة Demucs v4؛ أما نماذج RoFormer وMDX وإزالة الصدى فتتطلب جهاز Mac بشريحة Apple.",
     logs: "السجل", presets: "إعدادات جاهزة", workflow: "نوع العمل", wf_vocals: "غناء / موسيقى", wf_speech: "كلام / موسيقى",
     wf_stems: "مسارات متعددة", wf_tools: "أدوات الصوت", quality: "الجودة", m_fast: "سريع", m_balanced: "متوازن", m_max: "أقصى",
@@ -343,7 +343,7 @@
   P: ["غناء نقي", "موسيقى خالصة", "وضوح الكلام للبودكاست", "معاينة سريعة", "كل المسارات", "Slowed + Reverb", "تعزيز الجهير", "تسريع"] };
 
   L.hi = { name: "हिन्दी", s: {
-    update_available: "नया संस्करण उपलब्ध है:", download: "डाउनलोड करें",
+    update_available: "नया संस्करण उपलब्ध है:", download: "डाउनलोड करें", check_updates: "अपडेट जाँचें", checking_updates: "अपडेट जाँचे जा रहे हैं…", up_to_date: "Nyxora अप-टू-डेट है", update_downloading: "अपडेट डाउनलोड हो रहा है", install_update: "इंस्टॉल करें", update_check_failed: "अपडेट नहीं जाँचे जा सके। अपना इंटरनेट कनेक्शन जाँचें।", update_install_failed: "अपडेट इंस्टॉल नहीं हो सका",
     qp_demucs_only: "Intel Mac पर क्वालिटी पैक में Demucs v4 शामिल है; RoFormer, MDX और रिवर्ब हटाने वाले मॉडल के लिए Apple silicon Mac चाहिए।",
     logs: "लॉग", presets: "प्रीसेट", workflow: "कार्यप्रवाह", wf_vocals: "वोकल / इंस्ट्रुमेंटल", wf_speech: "बोली / संगीत",
     wf_stems: "मल्टी-स्टेम", wf_tools: "ऑडियो टूल", quality: "गुणवत्ता", m_fast: "तेज़", m_balanced: "संतुलित", m_max: "अधिकतम",
@@ -373,7 +373,7 @@
   P: ["साफ़ वोकल", "शुद्ध इंस्ट्रुमेंटल", "पॉडकास्ट आवाज़ स्पष्टता", "त्वरित पूर्वावलोकन", "सभी स्टेम", "Slowed + Reverb", "बेस बूस्ट", "गति बढ़ाएँ"] };
 
   L.zh = { name: "简体中文", s: {
-    update_available: "有新版本可用：", download: "下载",
+    update_available: "有新版本可用：", download: "下载", check_updates: "检查更新", checking_updates: "正在检查更新…", up_to_date: "Nyxora 已是最新版本", update_downloading: "正在下载更新", install_update: "安装", update_check_failed: "无法检查更新，请检查网络连接。", update_install_failed: "无法安装更新",
     qp_demucs_only: "在 Intel Mac 上，质量包包含 Demucs v4；RoFormer、MDX 和去混响模型需要 Apple 芯片的 Mac。",
     logs: "日志", presets: "预设", workflow: "工作流程", wf_vocals: "人声 / 伴奏", wf_speech: "语音 / 音乐", wf_stems: "多轨分离",
     wf_tools: "音频工具", quality: "质量", m_fast: "快速", m_balanced: "均衡", m_max: "最高", effects: "效果与清理",
@@ -397,7 +397,7 @@
   P: ["纯净人声", "纯伴奏", "播客语音清晰化", "快速预览", "全部音轨", "Slowed + Reverb", "低音增强", "加速"] };
 
   L.ja = { name: "日本語", s: {
-    update_available: "新しいバージョンがあります:", download: "ダウンロード",
+    update_available: "新しいバージョンがあります:", download: "ダウンロード", check_updates: "アップデートを確認", checking_updates: "アップデートを確認中…", up_to_date: "Nyxora は最新です", update_downloading: "アップデートをダウンロード中", install_update: "インストール", update_check_failed: "アップデートを確認できませんでした。インターネット接続を確認してください。", update_install_failed: "アップデートをインストールできませんでした",
     qp_demucs_only: "Intel Mac の品質パックには Demucs v4 が含まれます。RoFormer、MDX、リバーブ除去モデルには Apple シリコン搭載の Mac が必要です。",
     logs: "ログ", presets: "プリセット", workflow: "ワークフロー", wf_vocals: "ボーカル / 伴奏", wf_speech: "音声 / 音楽",
     wf_stems: "マルチステム", wf_tools: "オーディオツール", quality: "品質", m_fast: "高速", m_balanced: "バランス", m_max: "最高",
@@ -426,7 +426,7 @@
   P: ["クリアなボーカル", "ピュアな伴奏", "ポッドキャスト音声を明瞭に", "クイックプレビュー", "全ステム", "Slowed + Reverb", "低音ブースト", "スピードアップ"] };
 
   L.ko = { name: "한국어", s: {
-    update_available: "새 버전이 있습니다:", download: "다운로드",
+    update_available: "새 버전이 있습니다:", download: "다운로드", check_updates: "업데이트 확인", checking_updates: "업데이트 확인 중…", up_to_date: "Nyxora가 최신 버전입니다", update_downloading: "업데이트 다운로드 중", install_update: "설치", update_check_failed: "업데이트를 확인할 수 없습니다. 인터넷 연결을 확인하세요.", update_install_failed: "업데이트를 설치할 수 없습니다",
     qp_demucs_only: "Intel Mac에서는 품질 팩에 Demucs v4가 포함됩니다. RoFormer, MDX, 리버브 제거 모델은 Apple 실리콘 Mac이 필요합니다.",
     logs: "로그", presets: "프리셋", workflow: "작업 유형", wf_vocals: "보컬 / 반주", wf_speech: "음성 / 음악",
     wf_stems: "멀티 스템", wf_tools: "오디오 도구", quality: "품질", m_fast: "빠르게", m_balanced: "균형", m_max: "최고",
@@ -454,7 +454,7 @@
   P: ["깨끗한 보컬", "순수 반주", "팟캐스트 음성 선명하게", "빠른 미리 듣기", "모든 스템", "Slowed + Reverb", "베이스 부스트", "빠르게 재생"] };
 
   L.id = { name: "Bahasa Indonesia", s: {
-    update_available: "Versi baru tersedia:", download: "Unduh",
+    update_available: "Versi baru tersedia:", download: "Unduh", check_updates: "Periksa pembaruan", checking_updates: "Memeriksa pembaruan…", up_to_date: "Nyxora sudah versi terbaru", update_downloading: "Mengunduh pembaruan", install_update: "Pasang", update_check_failed: "Tidak dapat memeriksa pembaruan. Periksa koneksi internet Anda.", update_install_failed: "Pembaruan tidak dapat dipasang",
     qp_demucs_only: "Di Mac Intel, Paket Kualitas berisi Demucs v4; model RoFormer, MDX, dan penghapus reverb memerlukan Mac dengan Apple silicon.",
     logs: "Log", presets: "Preset", workflow: "Alur kerja", wf_vocals: "Vokal / Instrumental", wf_speech: "Ucapan / Musik",
     wf_stems: "Multi-stem", wf_tools: "Alat audio", quality: "Kualitas", m_fast: "Cepat", m_balanced: "Seimbang",

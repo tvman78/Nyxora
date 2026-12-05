@@ -382,23 +382,61 @@ window.NyxLocal = {
   request,
   subscribe(fn) { listeners.add(fn); fn({ type: "list", jobs: jobs.map(toDict), paused }); return () => listeners.delete(fn); },
 };
-// ------------------------------------------------------------------ updates (GitHub releases, like the Mac banner)
+// ------------------------------------------------------------------ updates (GitHub releases)
+// Android: the new APK is downloaded inside the app (only when the user taps Install, to spare mobile data), checked
+// to be Nyxora signed with the same key, and handed to Android's installer, which updates the app in place.
+// iPhone/iPad: sideloaded apps cannot install updates themselves, so the release page is opened instead.
 const RELEASES = "https://api.github.com/repos/tvman78/Nyxora/releases/latest";
+const PLATFORM = Capacitor.getPlatform();
 const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-let update = { state: "none" };
+let update = { state: "idle" };
 const updateListeners = new Set();
+const setUpdate = (patch) => {
+  update = { ...update, ...patch, current: VERSION };
+  updateListeners.forEach((fn) => { try { fn(update); } catch { } });
+};
+let checking = false;
 async function checkUpdate() {
+  if (!native) { setUpdate({ state: "error", error: "unsupported" }); return; }
+  if (checking || update.state === "downloading") { setUpdate({}); return; }
+  checking = true;
+  setUpdate({ state: "checking", error: "" });
   try {
     const r = await fetch(RELEASES, { headers: { Accept: "application/vnd.github+json" } });
-    if (!r.ok) return;
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const rel = await r.json(), version = String(rel.tag_name || "").replace(/^v/, "");
     const apk = (rel.assets || []).find((a) => /-android\.apk$/.test(a.name));
-    if (apk && /^\d+\.\d+\.\d+$/.test(version) && newer(version, VERSION) && apk.browser_download_url.startsWith("https://github.com/")) {
-      update = { state: "manual", version, url: apk.browser_download_url };
-      log("INFO", `update available: v${version}`);
-      updateListeners.forEach((fn) => fn(update));
+    if (!/^\d+\.\d+\.\d+$/.test(version) || !newer(version, VERSION)) { setUpdate({ state: "none" }); return; }
+    log("INFO", `update available: v${version}`);
+    if (PLATFORM === "android" && Engine && apk && apk.browser_download_url.startsWith("https://github.com/tvman78/Nyxora/releases/download/")) {
+      if (update.state === "downloaded" && update.version === version) { setUpdate({}); return; }
+      setUpdate({ state: "manual", action: "install", version, url: apk.browser_download_url, bytes: apk.size });
+    } else {
+      const page = String(rel.html_url || "");
+      setUpdate({ state: "manual", action: "open", version, url: page.startsWith("https://github.com/tvman78/Nyxora/") ? page : "https://github.com/tvman78/Nyxora/releases/latest" });
     }
-  } catch (err) { log("DEBUG", `update check: ${err.message || err}`); }
+  } catch (err) {
+    log("WARNING", `update check: ${err.message || err}`);
+    setUpdate({ state: "error", error: "network" });
+  } finally { checking = false; }
+}
+async function installUpdate() {
+  if (update.state === "manual" && update.action === "open") { location.href = update.url; return; } // system browser
+  if (!Engine) return;
+  try {
+    if (update.state === "manual" && update.action === "install") {
+      setUpdate({ state: "downloading", percent: 0 });
+      const h = await Engine.addListener("updateProgress", (p) => setUpdate({ percent: p.percent }));
+      try { await Engine.downloadUpdate({ url: update.url, bytes: update.bytes || 0 }); } finally { h.remove(); }
+      setUpdate({ state: "downloaded", percent: 100, action: "install" });
+      log("INFO", `update v${update.version} downloaded`);
+    }
+    if (update.state === "downloaded") await Engine.installUpdate();
+  } catch (err) {
+    log("ERROR", `update failed: ${err.message || err}`);
+    setUpdate({ state: "error", error: "install" });
+    setUpdate({ state: "manual", action: "install" }); // keep the banner so the user can try again
+  }
 }
 if (native) { setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 4 * 3600 * 1000); }
 
@@ -406,7 +444,8 @@ if (native) { setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 4 * 3600 *
 window.nyxoraShell = {
   onUpdate: (fn) => updateListeners.add(fn),
   updateStatus: async () => update,
-  installUpdate: () => { if (update.url) location.href = update.url; }, // opens in the system browser, which downloads the APK
+  checkUpdate: native ? async () => { await checkUpdate(); return { ok: update.state !== "error" }; } : undefined,
+  installUpdate,
   reveal: async (p) => {
     const uri = outputs.get(p);
     if (!uri) return;

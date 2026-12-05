@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("nyxoraShell", {
   pickFolder: (current) => ipcRenderer.invoke("pick-folder", current),
   reveal: (p) => ipcRenderer.invoke("reveal", p),
   updateStatus: () => ipcRenderer.invoke("update-status"),
+  checkUpdate: () => ipcRenderer.invoke("update-check"),
   installUpdate: () => ipcRenderer.invoke("update-install"),
   onUpdate: (fn) => ipcRenderer.on("update-state", (_e, s) => fn(s)),
 });

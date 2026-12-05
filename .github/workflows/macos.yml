@@ -77,6 +77,9 @@ jobs:
           codesign --verify --deep --verbose=2 "$APP" || echo "::warning::bundle signature check reported issues"
           kill %1
 
+      - name: In-app update (swap the installed app for the one in the DMG)
+        run: node scripts/ci-mac-update-test.mjs release/Nyxora-*-mac-${{ matrix.arch }}.dmg
+
       - name: Upload to release
         if: env.TAG != ''
         run: gh release upload "$TAG" release/Nyxora-*.dmg --clobber -R "$GITHUB_REPOSITORY"
