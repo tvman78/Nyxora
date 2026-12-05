@@ -1,14 +1,14 @@
 """Reference MDX-Net demix in numpy + onnxruntime: the spec the JS and Android engines are checked against.
 It matches audio-separator's MDX code path, including scaling the input to a peak of 1.0.
 
-Usage: python mdx_ref.py <model.onnx> <x.f32 out> <v.f32 out> [seconds]
+Usage: python mdx_ref.py <model.onnx | fake> <x.f32 out> <v.f32 out> [seconds]
 Writes a synthetic stereo test signal (no copyrighted audio needed) and the reference vocals, both as
-interleaved float32.
+interleaved float32. "fake" replaces the model with a fixed linear map (out = 0.5 * in), which checks every step
+around the model exactly without onnxruntime (used for the iOS core test on GitHub's Macs).
 """
 import sys
 
 import numpy as np
-import onnxruntime as ort
 
 N_FFT, HOP, DIM_F, DIM_T = 7680, 1024, 3072, 256
 TRIM = N_FFT // 2
@@ -43,7 +43,7 @@ def istft(s):  # (4, DIM_F, DIM_T) -> (2, CHUNK)
     return y
 
 
-def demix(mix, sess, overlap=0.25):  # mix: (2, n)
+def demix(mix, run, overlap=0.25):  # mix: (2, n); run: (1, 4, F, T) float32 -> same shape
     peak = np.max(np.abs(mix))
     gain = 1.0 / peak if peak > 0 else 1.0
     mix = mix * gain
@@ -54,7 +54,6 @@ def demix(mix, sess, overlap=0.25):  # mix: (2, n)
     step = int((1 - overlap) * CHUNK)
     result = np.zeros_like(mixture)
     div = np.zeros_like(mixture)
-    name = sess.get_inputs()[0].name
     for i in range(0, mixture.shape[1], step):
         end = min(i + CHUNK, mixture.shape[1])
         part = mixture[:, i:end]
@@ -62,7 +61,7 @@ def demix(mix, sess, overlap=0.25):  # mix: (2, n)
             part = np.concatenate([part, np.zeros((2, CHUNK - part.shape[1]))], 1)
         spec = stft(part)
         spec[:, :3, :] = 0
-        pred = sess.run(None, {name: spec[None].astype(np.float32)})[0][0]
+        pred = run(spec[None].astype(np.float32))[0]
         w = np.hanning(end - i)
         result[:, i:end] += istft(pred)[:, :end - i] * w
         div[:, i:end] += w
@@ -88,9 +87,15 @@ def synthetic(seconds, sr=44100):
 if __name__ == "__main__":
     model, x_out, v_out = sys.argv[1:4]
     seconds = float(sys.argv[4]) if len(sys.argv) > 4 else 12
-    sess = ort.InferenceSession(model, providers=["CPUExecutionProvider"])
+    if model == "fake":
+        run = lambda spec: spec * np.float32(0.5)
+    else:
+        import onnxruntime as ort
+        sess = ort.InferenceSession(model, providers=["CPUExecutionProvider"])
+        name = sess.get_inputs()[0].name
+        run = lambda spec: sess.run(None, {name: spec})[0]
     x = synthetic(seconds).astype(np.float32)
-    v = demix(x.astype(np.float64), sess)
+    v = demix(x.astype(np.float64), run)
     x.T.astype("<f4").tofile(x_out)
     v.T.astype("<f4").tofile(v_out)
     print(f"reference written: {x.shape[1]} frames, vocals rms {np.sqrt(np.mean(v ** 2)):.4f}")

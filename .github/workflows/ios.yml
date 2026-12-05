@@ -1,0 +1,71 @@
+# Tests the iOS separation core and builds the iPhone/iPad app (unsigned IPA), then attaches it to the release.
+# Installing an unsigned IPA needs a sideloading tool (for example AltStore or Sideloadly) that signs it with
+# the user's own Apple ID.
+name: Build iOS
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the IPA to (leave empty to only build and test)"
+        required: false
+permissions:
+  contents: write
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  core-test:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG || github.sha }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Swift separation core against the numpy reference
+        run: |
+          pip install --quiet numpy
+          python app/mobile/test/mdx_ref.py fake x.f32 v.f32 12
+          cd app/mobile/native/ios
+          swiftc -O Fft.swift MdxCore.swift test/main.swift -o "$RUNNER_TEMP/mdxtest"
+          "$RUNNER_TEMP/mdxtest" "$GITHUB_WORKSPACE/x.f32" "$GITHUB_WORKSPACE/v.f32" "$RUNNER_TEMP"
+
+  ipa:
+    needs: core-test
+    runs-on: macos-15-intel
+    defaults:
+      run: { working-directory: app/mobile }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG || github.sha }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/mobile/package-lock.json }
+      - run: npm ci
+      - run: node build.mjs
+      - name: Create iOS project
+        run: |
+          npx cap add ios --packagemanager CocoaPods
+          node scripts/setup-ios.mjs
+          mkdir -p assets && cp ../desktop/icon.png assets/icon.png
+          npx --yes @capacitor/assets@3.0.5 generate --ios --iconBackgroundColor '#090a0f' --splashBackgroundColor '#090a0f' || echo "icon generation skipped"
+          npx cap sync ios
+      - name: Build unsigned IPA
+        working-directory: app/mobile/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > "$RUNNER_TEMP/xcode.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/xcode.log" | sort -u | head -60; tail -n 30 "$RUNNER_TEMP/xcode.log"; exit 1; }
+          test -d build/Build/Products/Release-iphoneos/App.app
+          V=$(node -p "require('../../package.json').version")
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          OUT="$GITHUB_WORKSPACE/Nyxora-${V}-ios-unsigned.ipa"
+          zip -qr "$OUT" Payload
+          ls -l "$OUT"
+          echo "IPA=$OUT" >> "$GITHUB_ENV"
+      - name: Upload to release
+        if: env.TAG != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "$TAG" "$IPA" --clobber -R "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        with: { name: nyxora-ios, path: "${{ env.IPA }}" }
