@@ -159,10 +159,13 @@ class UVRSeparator(Separator):
 
         with TempWorkspace("uvr") as ws:
             src = ws.file("input.wav")
-            # 32-bit float hand-off with 6 dB headroom so the library's peak normaliser never fires;
-            # the exact inverse gain is applied to every stem afterwards (lossless in float).
+            # 32-bit float hand-off scaled to a peak of exactly 1.0: the library's peak normaliser
+            # (threshold 1.0) then never fires, and its MDX path, which multiplies the separated stem
+            # by the input peak (source = demix(mix) * peak), multiplies by 1. With the old 0.5 headroom
+            # MDX vocals came out at half level and half the vocals stayed in the instrumental.
+            # The exact inverse gain is applied to every stem afterwards (lossless in float).
             peak = float(np.max(np.abs(data))) if data.size else 0.0
-            gain = 0.5 / peak if peak > 0.5 else 1.0
+            gain = 1.0 / peak if peak > 0 else 1.0
             sf.write(str(src), data * gain, sr, subtype="FLOAT")
             if cancel:
                 cancel.check()
