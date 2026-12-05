@@ -17,6 +17,7 @@ let info = null, settings = null, presetName = "custom";
 let files = [], selected = null, jobs = [], paused = false;
 
 async function api(path, opts = {}) {
+  if (window.NyxLocal) return window.NyxLocal.request(path, opts); // phones: on-device engine, same API
   const headers = { "x-nyxora-token": TOKEN, ...(opts.body && !(opts.body instanceof FormData) ? { "content-type": "application/json" } : {}) };
   const res = await fetch(path, { ...opts, headers, body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body });
   if (!res.ok) {
@@ -26,7 +27,7 @@ async function api(path, opts = {}) {
   }
   return (res.headers.get("content-type") || "").includes("json") ? res.json() : res.text();
 }
-const media = (url) => `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(TOKEN)}`;
+const media = (url) => (url.startsWith("blob:") ? url : `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(TOKEN)}`);
 
 function toast(msg, ms = 2600) {
   const el = $("#toast");
@@ -279,9 +280,7 @@ async function jobAction(id, a) {
 }
 
 function connectEvents() {
-  const ws = new WebSocket(`ws://${location.host}/api/events?token=${encodeURIComponent(TOKEN)}`);
-  ws.onmessage = (m) => {
-    const ev = JSON.parse(m.data);
+  const onEvent = (ev) => {
     paused = ev.paused;
     $("#btnPause").textContent = paused ? t("resume", "Resume") : t("pause", "Pause");
     if (ev.type === "list") jobs = ev.jobs;
@@ -292,6 +291,9 @@ function connectEvents() {
     }
     if (!$(".job.dragging")) renderJobs();
   };
+  if (window.NyxLocal) return window.NyxLocal.subscribe(onEvent);
+  const ws = new WebSocket(`ws://${location.host}/api/events?token=${encodeURIComponent(TOKEN)}`);
+  ws.onmessage = (m) => onEvent(JSON.parse(m.data));
   ws.onclose = () => setTimeout(connectEvents, 1500);
 }
 

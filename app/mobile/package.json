@@ -1,0 +1,25 @@
+{
+  "name": "nyxora-mobile",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Nyxora for Android, iPhone and iPad: the same UI with an on-device engine",
+  "author": "Tv Man",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/ios": "^8.6.2",
+    "@capacitor/share": "^8.0.0",
+    "onnxruntime-web": "^1.22.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2",
+    "esbuild": "^0.28.2"
+  }
+}

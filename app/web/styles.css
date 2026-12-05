@@ -97,3 +97,22 @@ button.badge { cursor: pointer; }
 .update { position: fixed; right: 18px; bottom: 18px; display: flex; gap: 12px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
 .job .out li.link { cursor: pointer; }
 .job .out li.link:hover { color: var(--blue); }
+/* Phones and small tablets (the Android/iOS app uses the same UI) */
+@media (max-width: 700px) {
+  html, body { height: auto; min-height: 100%; background-attachment: fixed; }
+  .top { flex-wrap: wrap; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+  .top-right { flex-wrap: wrap; gap: 6px; }
+  .layout { padding: 10px; gap: 10px; }
+  .center { order: 1; } .settings { order: 2; } .queue { order: 3; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .panel { overflow: visible; }
+  label.row { grid-template-columns: 1fr 110px 46px; }
+  button { min-height: 38px; }
+  .seg button { min-height: 42px; }
+  .ab-range { flex-wrap: wrap; }
+  .ab-buttons button { min-width: 0; flex: 1 1 40%; }
+  .drop { padding: 22px 12px; }
+  .files { max-height: none; }
+  .update { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+.mobile .ab-buttons kbd { display: none; }
+.mobile #output_dir { pointer-events: none; opacity: .7; }

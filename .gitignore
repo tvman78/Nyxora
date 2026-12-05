@@ -23,3 +23,9 @@ models/
 .tools/
 release/
 
+app/mobile/www/
+app/mobile/android/app/build/
+app/mobile/android/.gradle/
+app/mobile/android/build/
+app/mobile/android/local.properties
+*.f32
