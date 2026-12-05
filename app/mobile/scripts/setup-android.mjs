@@ -34,14 +34,15 @@ public class MainActivity extends BridgeActivity {
 }
 `);
 
-// 3. gradle: onnxruntime, ABIs, version
+// 3. gradle: onnxruntime, ABIs (phones only; compressed native libraries keep the APK small), version
 const gradlePath = join(android, "build.gradle");
 let gradle = readFileSync(gradlePath, "utf8");
 const [maj, min, pat] = version.split(".").map(Number);
 gradle = gradle
   .replace(/versionCode \d+/, `versionCode ${maj * 10000 + min * 100 + pat}`)
   .replace(/versionName "[^"]*"/, `versionName "${version}"`)
-  .replace(/defaultConfig \{/, `defaultConfig {\n        ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }`)
+  .replace(/defaultConfig \{/, `defaultConfig {\n        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }`)
+  .replace(/android \{/, `android {\n    packaging { jniLibs { useLegacyPackaging true } }`)
   .replace(/dependencies \{/, `dependencies {\n    implementation "com.microsoft.onnxruntime:onnxruntime-android:${ORT}"`);
 if (!gradle.includes("onnxruntime-android")) throw new Error("could not patch app/build.gradle");
 writeFileSync(gradlePath, gradle);
