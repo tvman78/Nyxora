@@ -90,7 +90,7 @@ jobs:
             keytool -genkeypair -keystore tmp.jks -storepass android -keypass android -alias tmp -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Nyxora"
             $BT/apksigner sign --ks tmp.jks --ks-pass pass:android --out "$OUT" aligned.apk
           fi
-          $BT/apksigner verify "$OUT"
+          $BT/apksigner verify --print-certs "$OUT" | grep -i "SHA-256"
           echo "APK=$OUT" >> "$GITHUB_ENV"
       - name: Upload to release
         if: env.TAG != ''
