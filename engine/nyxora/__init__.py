@@ -1,6 +1,6 @@
 """Nyxora audio engine: separation, cleanup and creative processing."""
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
 APP_NAME = "Nyxora"
 
 
