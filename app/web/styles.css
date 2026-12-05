@@ -21,6 +21,7 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 .top { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--line); }
 .brand { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 18px; letter-spacing: .04em; }
 .brand img { width: 30px; height: 30px; border-radius: 8px; }
+.brand .by { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--muted); align-self: flex-end; margin-bottom: 3px; }
 .top-right { display: flex; gap: 8px; align-items: center; }
 .badge { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); }
 .badge.gpu { border-color: #2f6f55; color: var(--ok); }

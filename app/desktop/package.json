@@ -23,7 +23,7 @@
   "build": {
     "appId": "com.tvman.nyxora",
     "productName": "Nyxora",
-    "copyright": "Tv Man",
+    "copyright": "Copyright © 2026 Tv Man",
     "publish": [
       {
         "provider": "github",

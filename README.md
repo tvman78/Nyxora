@@ -2,7 +2,7 @@
 
 # Nyxora
 
-**Free, unlimited, studio-quality audio separation and processing.** No accounts, no paywalls, no watermarks,
+**Free, unlimited, studio-quality audio separation and processing.** Made by **Tv Man**. No accounts, no paywalls, no watermarks,
 no quality caps: every feature is free for everyone, and every output is written at full quality.
 
 ## Features
@@ -112,4 +112,4 @@ which attach the DMGs, the APK and the IPA to it.
 
 ## License
 
-MIT. Neural models are downloaded from their original authors and keep their own licenses.
+Copyright © 2026 Tv Man. Released under the MIT License. Neural models are downloaded from their original authors and keep their own licenses.

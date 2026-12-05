@@ -7,6 +7,7 @@ name = "nyxora"
 version = "0.1.6"
 description = "Nyxora audio engine: vocal/instrument, speech/music and multi-stem separation plus studio tools"
 license = { text = "MIT" }
+authors = [{ name = "Tv Man" }]
 requires-python = ">=3.10"
 dependencies = [
   "numpy>=1.26",
