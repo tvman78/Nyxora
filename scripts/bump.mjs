@@ -15,6 +15,10 @@ if (!/^\d+\.\d+\.\d+$/.test(next)) throw new Error(`bad version: ${next}`);
 
 pkg.version = next;
 writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+const mobilePath = join(root, "app", "mobile", "package.json");
+const mobile = JSON.parse(readFileSync(mobilePath, "utf8"));
+mobile.version = next;
+writeFileSync(mobilePath, JSON.stringify(mobile, null, 2) + "\n");
 const edits = [
   [join(root, "engine", "nyxora", "__init__.py"), /__version__ = "[^"]+"/, `__version__ = "${next}"`],
   [join(root, "engine", "pyproject.toml"), /^version = "[^"]+"/m, `version = "${next}"`],

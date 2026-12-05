@@ -37,7 +37,8 @@ no quality caps: every feature is free for everyone, and every output is written
 | Windows 10 / 11 | Installer with automatic updates; Quality Pack (CUDA) installs from inside the app |
 | macOS 12+ (Intel) | DMG, tested in CI; Quality Pack includes Demucs v4 (PyTorch for Intel Macs stops at 2.2) |
 | macOS 12+ (Apple silicon) | DMG, preview: cross-built on Intel and not yet tested on an Apple silicon Mac |
-| Android, iPhone, iPad | Planned: on-device engine with ONNX Runtime Mobile (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
+| Android 7+ | APK, preview: on-device engine (MDX vocal/instrumental separation with ONNX Runtime, all effects), tested in CI and in a phone-sized browser, not yet on a real phone |
+| iPhone, iPad | Planned: same on-device engine |
 
 ## Download (Windows 10 / 11)
 
@@ -52,6 +53,14 @@ Get **Nyxora-x.y.z-mac-arm64.dmg** (Apple silicon) or **Nyxora-x.y.z-mac-x64.dmg
 but not notarized by Apple, so macOS blocks the first launch: on macOS 15 or newer open it once, then click **Open Anyway** in
 System Settings > Privacy & Security; on macOS 12-14 right-click Nyxora in Applications and choose **Open** (or run
 `xattr -dr com.apple.quarantine /Applications/Nyxora.app`). To update, install the newer DMG over the old app.
+
+## Download (Android)
+
+Get **Nyxora-x.y.z-android.apk** from [Releases](https://github.com/tvman78/Nyxora/releases) on your phone and open it;
+Android asks once to allow installs from your browser or file manager. Everything runs on the phone, offline. For AI
+separation tap **Quality Pack not installed** and **Install** (one model, about 67 MB). Phones separate vocals and
+instrumental; multi-stem separation and de-reverb need the desktop app. Saved files go to **Documents/Nyxora**; tap a
+finished file to share it. To update, install the newer APK over the old one.
 
 ## Getting started (development)
 
@@ -74,6 +83,7 @@ python -m nyxora info
 engine/nyxora/   Python engine: I/O, DSP, separation backends, pipeline, queue, local API
 app/web/         UI (HTML/CSS/JS), served by the engine
 app/desktop/     Electron shell for Windows and macOS (auto-update via GitHub Releases)
+app/mobile/      Android/iOS app (Capacitor): on-device engine in JavaScript plus a native Android plugin
 scripts/         Runtime build, version bump and release notes
 assets/icon/     App icon
 docs/            Architecture and roadmap
@@ -82,7 +92,8 @@ docs/            Architecture and roadmap
 ## Releasing
 
 `Publish-Update.bat` runs the tests, bumps the version, builds the embedded runtime and installer, pushes a tag and
-publishes the GitHub release that installed apps update from.
+publishes the GitHub release that installed apps update from. Publishing the release starts the macOS and Android builds,
+which attach the DMGs and the APK to it.
 
 ## Tests
 

@@ -10,7 +10,9 @@ $lines += @("", "## Install", "",
     "",
     "macOS 12+: download **Nyxora-$($Tag.TrimStart('v'))-mac-arm64.dmg** (Apple silicon, M1 and newer) or **-mac-x64.dmg** (Intel), open it and drag Nyxora to Applications. The DMGs are added a few minutes after the release by the macOS build. The app is not notarized by Apple, so macOS blocks the first launch: on macOS 15+ click **Open Anyway** in System Settings > Privacy & Security; on macOS 12-14 right-click Nyxora in Applications and choose **Open**; or run ``xattr -dr com.apple.quarantine /Applications/Nyxora.app``. To update on macOS, install the newer DMG over the old app.",
     "",
-    "For studio-grade AI separation, click **Quality Pack not installed** in the top bar and press **Install** (free, about 3 GB, downloaded once).",
+    "Android 7+ (preview): download **Nyxora-$($Tag.TrimStart('v'))-android.apk** on your phone and open it (added a few minutes after the release by the Android build). Everything runs on the phone; tap **Quality Pack not installed** to download the AI model (about 67 MB). To update, install the newer APK over the old one.",
+    "",
+    "For studio-grade AI separation on desktop, click **Quality Pack not installed** in the top bar and press **Install** (free, about 3 GB, downloaded once).",
     "",
     "Windows SmartScreen may warn because the installer is not code-signed: choose **More info > Run anyway**.")
 # UTF-8 without BOM: a BOM breaks the first Markdown heading on GitHub.
