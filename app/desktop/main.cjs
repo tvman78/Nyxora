@@ -78,11 +78,11 @@ async function createWindow() {
   win.once("ready-to-show", () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith("http://127.0.0.1:")) e.preventDefault(); });
-  await win.loadURL(`data:text/html,<body style="background:%23090a0f;color:%238a90a8;font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:95vh">Starting Nyxora…</body>`);
+  await win.loadURL(`data:text/html;charset=utf-8,<body style="background:%23090a0f;color:%238a90a8;font-family:Segoe UI,-apple-system,sans-serif;display:grid;place-items:center;height:95vh">Starting Nyxora</body>`);
   try {
     await win.loadURL(await startEngine());
   } catch (err) {
-    await win.loadURL(`data:text/html,<body style="background:%23090a0f;color:%23ff5c7a;font-family:Segoe UI,sans-serif;padding:40px">Nyxora engine failed to start.<br><br>${encodeURIComponent(err.message)}</body>`);
+    await win.loadURL(`data:text/html;charset=utf-8,<body style="background:%23090a0f;color:%23ff5c7a;font-family:Segoe UI,sans-serif;padding:40px">Nyxora engine failed to start.<br><br>${encodeURIComponent(err.message)}</body>`);
   }
 }
 
