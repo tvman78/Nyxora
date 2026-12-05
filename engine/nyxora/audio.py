@@ -12,7 +12,6 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import resample_poly
 
 from .logs import get
 
@@ -159,6 +158,8 @@ def resample(audio: Audio, target_sr: int) -> Audio:
 
     g = gcd(target_sr, audio.sr)
     up, down = target_sr // g, audio.sr // g
+    from scipy.signal import resample_poly  # imported on first use: keeps startup fast
+
     out = resample_poly(audio.data, up, down, axis=0, window=("kaiser", 12.0))
     return audio.with_data(out.astype(np.float32), sr=target_sr)
 

@@ -6,7 +6,6 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import fftconvolve, resample_poly
 
 from . import filters
 from .level import safe_peak
@@ -41,6 +40,8 @@ def change_speed(data: np.ndarray, sr: int, rate: float, keep_pitch: bool = Fals
     if not keep_pitch:
         up, down = _ratio(rate)
         # New length = old length / rate, so upsample by the denominator and downsample by the numerator.
+        from scipy.signal import resample_poly
+
         out = resample_poly(data, down, up, axis=0, window=("kaiser", 12.0))
         return out.astype(np.float32)
     return _atempo(data, sr, rate)
@@ -94,6 +95,8 @@ def reverb(data: np.ndarray, sr: int, mix: float = 0.25, decay_s: float = 2.4,
     ch = data.shape[1]
     ir = make_ir(sr, decay_s, predelay_ms, damping, channels=max(2, ch))
     src = data if ch >= 2 else np.repeat(data, 2, axis=1)
+    from scipy.signal import fftconvolve
+
     wet = np.stack([fftconvolve(src[:, c], ir[:, c]) for c in range(src.shape[1])], axis=1)
     if width != 1.0 and wet.shape[1] == 2:
         mid = (wet[:, 0] + wet[:, 1]) / 2

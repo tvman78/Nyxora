@@ -4,7 +4,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.signal import istft, stft
 
 from .level import rms_db
 
@@ -76,6 +75,9 @@ def denoise(data: np.ndarray, sr: int, strength: float = 0.7, noise_percentile: 
 
     Smoothed soft mask keeps it free of "musical noise"; strength 0..1.
     """
+    from scipy.ndimage import uniform_filter
+    from scipy.signal import istft, stft
+
     if data.shape[0] < nperseg:
         return data
     out = np.empty_like(data)
@@ -90,7 +92,6 @@ def denoise(data: np.ndarray, sr: int, strength: float = 0.7, noise_percentile: 
         floor = 10 ** (-(6 + 24 * strength) / 20)
         mask = floor + (1 - floor) * mask
         # Temporal + spectral smoothing of the mask.
-        from scipy.ndimage import uniform_filter
 
         mask = uniform_filter(mask, size=(3, 5), mode="nearest")
         _, x = istft(Z * mask, fs=sr, nperseg=nperseg, noverlap=nperseg * 3 // 4)

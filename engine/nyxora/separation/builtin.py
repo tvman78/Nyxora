@@ -6,8 +6,6 @@ models; it exists so the app works offline out of the box and for instant previe
 from __future__ import annotations
 
 import numpy as np
-from scipy.ndimage import uniform_filter
-from scipy.signal import istft, stft
 
 from .base import CancelToken, Progress, Separator, process_chunked
 
@@ -26,6 +24,9 @@ class BuiltinSeparator(Separator):
         if x.shape[0] < nper:
             return {"vocals": x * 0.5, "instrumental": x * 0.5}
         st = x if x.shape[1] >= 2 else np.repeat(x, 2, axis=1)
+        from scipy.ndimage import uniform_filter
+        from scipy.signal import istft, stft
+
         _, _, L = stft(st[:, 0], fs=sr, nperseg=nper, noverlap=nper * 3 // 4)
         f, _, R = stft(st[:, 1], fs=sr, nperseg=nper, noverlap=nper * 3 // 4)
         # Coherence: how much each bin is panned centre and in phase.

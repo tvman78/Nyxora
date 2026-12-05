@@ -90,11 +90,17 @@ def create_app(token: str | None = None) -> FastAPI:
     def health():
         return {"ok": True, "version": __version__}
 
+    @app.get("/api/hardware")
+    def hardware():
+        return detect().to_dict()
+
     @app.get("/api/info")
     def info():
+        # GPU detection imports torch (seconds on a cold start), so the UI gets it from /api/hardware
+        # and can show the settings at once; it is included here only once it is known.
         return {
             "version": __version__,
-            "hardware": detect().to_dict(),
+            "hardware": detect().to_dict() if detect.cache_info().currsize else None,
             "models": available_backends(),
             "workflows": WORKFLOWS, "modes": MODES,
             "presets": {k: {"label": v["label"], "settings": v["settings"]} for k, v in PRESETS.items()},
@@ -285,14 +291,28 @@ def create_app(token: str | None = None) -> FastAPI:
     return app
 
 
+def _warm_up() -> None:
+    """Loads the heavy libraries in the background after the UI is up, so the first job starts quickly."""
+    try:
+        detect()
+        import scipy.ndimage  # noqa: F401
+        import scipy.signal  # noqa: F401
+    except Exception as exc:  # warm-up is only an optimisation
+        log.warning("warm-up failed: %s", exc)
+
+
 def serve(port: int = 47800, open_browser: bool = False) -> None:
     import uvicorn
 
     app = create_app()
     url = f"http://127.0.0.1:{port}/"
     print(f"NYXORA_READY {url} token={app.state.token}", flush=True)
+    import threading
+
+    warm = threading.Timer(1.5, _warm_up)
+    warm.daemon = True
+    warm.start()
     if open_browser:
-        import threading
         import webbrowser
 
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import sosfilt
 
 
 def _sos(b0, b1, b2, a0, a1, a2) -> np.ndarray:
@@ -56,4 +55,6 @@ def lowpass(sr: int, freq: float, q: float = 0.7071) -> np.ndarray:
 
 
 def apply(sos: np.ndarray, data: np.ndarray) -> np.ndarray:
+    from scipy.signal import sosfilt
+
     return sosfilt(sos, data.astype(np.float64), axis=0).astype(np.float32)

@@ -394,7 +394,8 @@ function bindLogs() {
 
 // ---------------------------------------------------------------- quality pack
 async function refreshModels() {
-  info = { ...info, ...(await api("/api/info")) };
+  const fresh = await api("/api/info");
+  info = { ...info, ...fresh, hardware: fresh.hardware || info.hardware };
   const neural = info.models.filter((m) => m.backend !== "builtin" && m.available).length;
   const qp = $("#qp");
   qp.textContent = neural ? `${neural} ${t("models", "AI models")}` : t("qp_missing", "Quality Pack not installed");
@@ -470,10 +471,15 @@ function bindShell() {
 async function boot() {
   info = await api("/api/info");
   settings = structuredClone(info.defaults);
-  const hw = info.hardware.best;
-  const hwEl = $("#hw");
-  hwEl.textContent = hw.kind === "cpu" ? `CPU · ${info.hardware.cpu_threads} ${t("threads", "threads")}` : `${hw.kind.toUpperCase()} · ${hw.name}`;
-  hwEl.classList.toggle("gpu", hw.kind !== "cpu");
+  const showHw = (h) => {
+    if (!h) return;
+    info.hardware = h;
+    const hw = h.best, hwEl = $("#hw");
+    hwEl.textContent = hw.kind === "cpu" ? `CPU · ${h.cpu_threads} ${t("threads", "threads")}` : `${hw.kind.toUpperCase()} · ${hw.name}`;
+    hwEl.classList.toggle("gpu", hw.kind !== "cpu");
+  };
+  // GPU detection can take a few seconds on a cold start: show the app first, the GPU label when it is known.
+  if (info.hardware) showHw(info.hardware); else api("/api/hardware").then(showHw).catch(() => {});
   refreshModels();
   $("#lang").innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.name}</option>`).join("");
   $("#lang").value = currentLang();

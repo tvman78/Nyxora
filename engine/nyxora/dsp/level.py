@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import numpy as np
-from scipy.ndimage import minimum_filter1d, uniform_filter1d
-from scipy.signal import resample_poly, sosfilt
 
 from .filters import high_shelf, highpass
 
@@ -24,6 +22,8 @@ def true_peak(data: np.ndarray, oversample: int = 4) -> float:
     """Inter-sample peak estimate (BS.1770-4 style 4x oversampling)."""
     if data.size == 0:
         return 0.0
+    from scipy.signal import resample_poly
+
     up = resample_poly(data, oversample, 1, axis=0)
     return max(float(np.max(np.abs(up))), sample_peak(data))
 
@@ -39,6 +39,8 @@ def integrated_lufs(data: np.ndarray, sr: int) -> float:
     if data.shape[0] < int(0.4 * sr):
         return rms_db(data) - 0.691
     sos = np.vstack([high_shelf(sr, 1681.97, 4.0, 1.0), highpass(sr, 38.13, 0.5)])
+    from scipy.signal import sosfilt
+
     k = sosfilt(sos, data.astype(np.float64), axis=0)
     block, hop = int(0.4 * sr), int(0.1 * sr)
     sq = np.square(k)
@@ -70,6 +72,8 @@ def limiter(data: np.ndarray, sr: int, ceiling_db: float = -1.0, lookahead_ms: f
     need = np.minimum(1.0, ceiling / np.maximum(peak, 1e-12))
     la = max(1, int(sr * lookahead_ms / 1000))
     # Hold the minimum over the look-ahead window, then smooth so gain ramps down before the peak.
+    from scipy.ndimage import minimum_filter1d, uniform_filter1d
+
     held = minimum_filter1d(need, size=2 * la + 1, mode="nearest")
     # Release: keep the reduction for the release time (trailing window), then ramp back smoothly.
     rel = max(1, int(sr * release_ms / 1000))
