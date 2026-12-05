@@ -1,0 +1,100 @@
+# Tests the on-device engine and builds the Android APK, then attaches it to the release.
+name: Build Android
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the APK to (leave empty to only build and test)"
+        required: false
+permissions:
+  contents: write
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  MODEL_URL: https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/Kim_Vocal_2.onnx
+  ORT_VERSION: "1.32.0"
+
+jobs:
+  engine-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG || github.sha }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: JavaScript tests
+        working-directory: app/mobile
+        run: npm ci && npm test
+      - uses: actions/cache@v4
+        with: { path: model, key: kim-vocal-2 }
+      - name: Download model
+        run: |
+          mkdir -p model
+          [ -f model/Kim_Vocal_2.onnx ] || curl -fsSL -o model/Kim_Vocal_2.onnx "$MODEL_URL"
+          test "$(stat -c %s model/Kim_Vocal_2.onnx)" = 66759214
+      - name: Android engine parity (JVM) against the numpy reference
+        run: |
+          pip install --quiet numpy onnxruntime
+          python app/mobile/test/mdx_ref.py model/Kim_Vocal_2.onnx x.f32 v.f32 12
+          curl -fsSL -o ort.jar "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/$ORT_VERSION/onnxruntime-$ORT_VERSION.jar"
+          SRC=app/mobile/native/android
+          javac -d classes -cp ort.jar $SRC/java/app/nyxora/engine/Fft.java $SRC/java/app/nyxora/engine/MdxCore.java $SRC/test/MdxParity.java
+          java -cp ort.jar:classes MdxParity model/Kim_Vocal_2.onnx x.f32 v.f32 .
+
+  apk:
+    needs: engine-tests
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: app/mobile }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG || github.sha }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: node build.mjs
+      - name: Create Android project
+        run: |
+          npx cap add android
+          node scripts/setup-android.mjs
+          mkdir -p assets && cp ../desktop/icon.png assets/icon.png
+          npx --yes @capacitor/assets@3.0.5 generate --android --iconBackgroundColor '#090a0f' --splashBackgroundColor '#090a0f' || echo "icon generation skipped"
+          npx cap sync android
+      - name: Build APK
+        working-directory: app/mobile/android
+        run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+      - name: Sign APK
+        working-directory: app/mobile/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          V=$(node -p "require('../package.json').version")
+          OUT="$GITHUB_WORKSPACE/Nyxora-${V}-android.apk"
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          if [ -n "$KS_B64" ]; then
+            printf %s "$KS_B64" | tr -cd 'A-Za-z0-9+/=' | base64 -d > nyxora.p12
+            export KS_PASS="$(printf %s "$KS_PASS" | tr -d '\r\n')"
+            $BT/apksigner sign --ks nyxora.p12 --ks-type PKCS12 --ks-pass env:KS_PASS --out "$OUT" aligned.apk
+            rm nyxora.p12
+          else
+            echo "::warning::ANDROID_KEYSTORE secrets are missing, signing with a temporary key (updates will need a reinstall)"
+            keytool -genkeypair -keystore tmp.jks -storepass android -keypass android -alias tmp -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Nyxora"
+            $BT/apksigner sign --ks tmp.jks --ks-pass pass:android --out "$OUT" aligned.apk
+          fi
+          $BT/apksigner verify "$OUT"
+          echo "APK=$OUT" >> "$GITHUB_ENV"
+      - name: Upload to release
+        if: env.TAG != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "$TAG" "$APK" --clobber -R "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        with: { name: nyxora-android, path: "${{ env.APK }}" }

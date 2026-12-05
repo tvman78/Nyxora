@@ -1,0 +1,8 @@
+{
+  "appId": "app.nyxora.mobile",
+  "appName": "Nyxora",
+  "webDir": "www",
+  "server": { "androidScheme": "https", "iosScheme": "capacitor" },
+  "android": { "backgroundColor": "#090a0f" },
+  "ios": { "contentInset": "never", "backgroundColor": "#090a0f" }
+}
