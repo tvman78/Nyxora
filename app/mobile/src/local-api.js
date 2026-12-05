@@ -341,8 +341,31 @@ window.NyxLocal = {
   request,
   subscribe(fn) { listeners.add(fn); fn({ type: "list", jobs: jobs.map(toDict), paused }); return () => listeners.delete(fn); },
 };
+// ------------------------------------------------------------------ updates (GitHub releases, like the Mac banner)
+const RELEASES = "https://api.github.com/repos/tvman78/Nyxora/releases/latest";
+const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+let update = { state: "none" };
+const updateListeners = new Set();
+async function checkUpdate() {
+  try {
+    const r = await fetch(RELEASES, { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) return;
+    const rel = await r.json(), version = String(rel.tag_name || "").replace(/^v/, "");
+    const apk = (rel.assets || []).find((a) => /-android\.apk$/.test(a.name));
+    if (apk && /^\d+\.\d+\.\d+$/.test(version) && newer(version, VERSION) && apk.browser_download_url.startsWith("https://github.com/")) {
+      update = { state: "manual", version, url: apk.browser_download_url };
+      log("INFO", `update available: v${version}`);
+      updateListeners.forEach((fn) => fn(update));
+    }
+  } catch (err) { log("DEBUG", `update check: ${err.message || err}`); }
+}
+if (native) { setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 4 * 3600 * 1000); }
+
 // Desktop-shell-like extras for app.js: tapping a finished file opens the share sheet.
 window.nyxoraShell = {
+  onUpdate: (fn) => updateListeners.add(fn),
+  updateStatus: async () => update,
+  installUpdate: () => { if (update.url) location.href = update.url; }, // opens in the system browser, which downloads the APK
   reveal: async (p) => {
     const uri = outputs.get(p);
     if (!uri) return;
