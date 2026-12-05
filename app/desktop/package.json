@@ -1,100 +1,100 @@
 {
-    "name":  "nyxora",
-    "productName":  "Nyxora",
-    "version":  "0.1.0",
-    "description":  "Nyxora - free AI vocal, speech and stem separation with studio audio tools",
-    "author":  "Tv Man",
-    "homepage":  "https://github.com/tvman78/Nyxora",
-    "license":  "MIT",
-    "private":  true,
-    "main":  "main.cjs",
-    "scripts":  {
-                    "start":  "electron .",
-                    "dist:win":  "electron-builder --win nsis --x64 --publish never",
-                    "dist:mac":  "electron-builder --mac dmg --universal --publish never"
-                },
-    "dependencies":  {
-                         "electron-updater":  "^6.8.11"
-                     },
-    "devDependencies":  {
-                            "electron":  "33.2.1",
-                            "electron-builder":  "25.1.8"
-                        },
-    "build":  {
-                  "appId":  "com.tvman.nyxora",
-                  "productName":  "Nyxora",
-                  "copyright":  "Tv Man",
-                  "publish":  [
-                                  {
-                                      "provider":  "github",
-                                      "owner":  "tvman78",
-                                      "repo":  "Nyxora",
-                                      "releaseType":  "release"
-                                  }
-                              ],
-                  "directories":  {
-                                      "output":  "../../release",
-                                      "buildResources":  "build"
-                                  },
-                  "files":  [
-                                "main.cjs",
-                                "preload.cjs",
-                                "updater.cjs",
-                                "icon.png",
-                                "package.json"
-                            ],
-                  "extraResources":  [
-                                         {
-                                             "from":  "../../build/runtime",
-                                             "to":  "runtime",
-                                             "filter":  [
-                                                            "**/*"
-                                                        ]
-                                         },
-                                         {
-                                             "from":  "../web",
-                                             "to":  "web"
-                                         }
-                                     ],
-                  "asar":  true,
-                  "compression":  "maximum",
-                  "win":  {
-                              "icon":  "icon.png",
-                              "target":  [
-                                             {
-                                                 "target":  "nsis",
-                                                 "arch":  [
-                                                              "x64"
-                                                          ]
-                                             }
-                                         ],
-                              "artifactName":  "Nyxora-Setup-${version}.${ext}"
-                          },
-                  "nsis":  {
-                               "oneClick":  false,
-                               "perMachine":  false,
-                               "allowToChangeInstallationDirectory":  true,
-                               "createDesktopShortcut":  true,
-                               "shortcutName":  "Nyxora",
-                               "deleteAppDataOnUninstall":  false
-                           },
-                  "mac":  {
-                              "icon":  "icon.png",
-                              "category":  "public.app-category.music",
-                              "target":  [
-                                             "dmg"
-                                         ],
-                              "artifactName":  "Nyxora-${version}-mac-${arch}.${ext}",
-                              "identity":  null,
-                              "hardenedRuntime":  false,
-                              "gatekeeperAssess":  false,
-                              "darkModeSupport":  true,
-                              "minimumSystemVersion":  "12.0"
-                          },
-                  "dmg":  {
-                              "title":  "Nyxora ${version}",
-                              "artifactName":  "Nyxora-${version}-mac-${arch}.${ext}"
-                          },
-                  "afterPack":  "./adhoc-sign.cjs"
-              }
+  "name": "nyxora",
+  "productName": "Nyxora",
+  "version": "0.1.1",
+  "description": "Nyxora - free AI vocal, speech and stem separation with studio audio tools",
+  "author": "Tv Man",
+  "homepage": "https://github.com/tvman78/Nyxora",
+  "license": "MIT",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:mac": "electron-builder --mac dmg --universal --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.tvman.nyxora",
+    "productName": "Nyxora",
+    "copyright": "Tv Man",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "tvman78",
+        "repo": "Nyxora",
+        "releaseType": "release"
+      }
+    ],
+    "directories": {
+      "output": "../../release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "updater.cjs",
+      "icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../../build/runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../web",
+        "to": "web"
+      }
+    ],
+    "asar": true,
+    "compression": "maximum",
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Nyxora-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Nyxora",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "icon": "icon.png",
+      "category": "public.app-category.music",
+      "target": [
+        "dmg"
+      ],
+      "artifactName": "Nyxora-${version}-mac-${arch}.${ext}",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "darkModeSupport": true,
+      "minimumSystemVersion": "12.0"
+    },
+    "dmg": {
+      "title": "Nyxora ${version}",
+      "artifactName": "Nyxora-${version}-mac-${arch}.${ext}"
+    },
+    "afterPack": "./adhoc-sign.cjs"
+  }
 }
