@@ -13,7 +13,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build engine runtime (native arm64)
         run: bash scripts/build-runtime-mac.sh aarch64-apple-darwin
       - name: Engine tests

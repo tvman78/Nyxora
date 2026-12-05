@@ -19,9 +19,9 @@ jobs:
   core-test:
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: "${{ env.TAG || github.sha }}" }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Swift separation core against the numpy reference
         run: |
@@ -37,9 +37,9 @@ jobs:
     defaults:
       run: { working-directory: app/mobile }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: "${{ env.TAG || github.sha }}" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: app/mobile/package-lock.json }
       - run: npm ci
       - run: node build.mjs --wasm  # iPhone/iPad separate with onnxruntime-web (see scripts/setup-ios.mjs)
@@ -67,5 +67,5 @@ jobs:
         if: env.TAG != ''
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release upload "$TAG" "$IPA" --clobber -R "$GITHUB_REPOSITORY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: nyxora-ios, path: "${{ env.IPA }}" }

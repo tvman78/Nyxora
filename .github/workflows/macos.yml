@@ -31,9 +31,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: "${{ env.TAG || github.sha }}" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: app/desktop/package-lock.json }
 
       - name: Build engine runtime
@@ -82,7 +82,7 @@ jobs:
         run: gh release upload "$TAG" release/Nyxora-*.dmg --clobber -R "$GITHUB_REPOSITORY"
 
       - name: Keep DMG as a build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nyxora-macos-${{ matrix.arch }}
           path: release/Nyxora-*.dmg
