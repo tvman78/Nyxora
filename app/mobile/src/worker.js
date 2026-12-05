@@ -15,8 +15,8 @@ async function wasmRunner(env) {
   if (!wasmSession) {
     ort.env.wasm.wasmPaths = env.wasmPaths;
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-    const bytes = await (await fetch(env.modelUrl)).arrayBuffer();
-    wasmSession = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+    const bytes = env.modelBytes || new Uint8Array(await (await fetch(env.modelUrl)).arrayBuffer());
+    wasmSession = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
   }
   return sessionRunner(ort, wasmSession, cfg);
 }

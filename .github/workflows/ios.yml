@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/mobile/package-lock.json }
       - run: npm ci
-      - run: node build.mjs
+      - run: node build.mjs --wasm  # iPhone/iPad separate with onnxruntime-web (see scripts/setup-ios.mjs)
       - name: Create iOS project
         run: |
           npx cap add ios --packagemanager CocoaPods

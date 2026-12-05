@@ -10,7 +10,10 @@ import * as P from "./pipeline.js";
 
 const VERSION = __NYX_VERSION__; // replaced at build time
 const native = Capacitor.isNativePlatform();
-const Engine = native ? registerPlugin("NyxEngine") : null;
+// The native engine plugin (Android; iOS once its onnxruntime package can be built). Without it, phones run the
+// model with onnxruntime-web inside the worker (slower, same results).
+const Engine = native && Capacitor.isPluginAvailable("NyxEngine") ? registerPlugin("NyxEngine") : null;
+const MODEL_PATH = "models/" + MDX_MODELS["mdx-kim2"].file; // app data folder, when there is no native engine
 const MODEL = MDX_MODELS["mdx-kim2"];
 const OUT_DIR = "Nyxora";
 
@@ -88,17 +91,45 @@ async function runNativeMdx(m) {
 const qp = { state: "idle", step: "", percent: 0, detail: "", error: null };
 let modelReady = false;
 async function refreshModel() {
-  if (native) {
+  if (Engine) {
     try { modelReady = (await Engine.modelStatus({ file: MODEL.file, bytes: MODEL.bytes })).installed; } catch { modelReady = false; }
+  } else if (native) {
+    try { modelReady = (await Filesystem.stat({ path: MODEL_PATH, directory: Directory.Data })).size === MODEL.bytes; } catch { modelReady = false; }
   } else {
     try { modelReady = (await fetch(localModelUrl(), { method: "HEAD" })).ok; } catch { modelReady = false; }
   }
   return modelReady;
 }
 const localModelUrl = () => new URL(`models/${MODEL.file}`, location.href).href; // browser/dev builds only
+async function installModelWithoutEngine() {
+  const part = `${MODEL_PATH}.part`;
+  const h = await Filesystem.addListener("progress", (p) => {
+    qp.percent = Math.min(100, Math.floor((p.bytes * 100) / MODEL.bytes));
+    qp.detail = `${MODEL.file} · ${(p.bytes / 1e6).toFixed(0)} / ${(MODEL.bytes / 1e6).toFixed(0)} MB`;
+  });
+  try {
+    await Filesystem.downloadFile({ url: MODEL.url, path: part, directory: Directory.Data, recursive: true, progress: true });
+    const size = (await Filesystem.stat({ path: part, directory: Directory.Data })).size;
+    if (size !== MODEL.bytes) throw new Error(`download incomplete (${size} of ${MODEL.bytes} bytes)`);
+    await Filesystem.deleteFile({ path: MODEL_PATH, directory: Directory.Data }).catch(() => {});
+    await Filesystem.rename({ from: part, to: MODEL_PATH, directory: Directory.Data, toDirectory: Directory.Data });
+  } finally { h.remove(); }
+}
 async function installModel() {
   if (!native) { qp.state = "failed"; qp.error = "Downloading models needs the Android or iOS app"; return; }
   Object.assign(qp, { state: "running", step: "Separation models", percent: 0, detail: MODEL.file, error: null });
+  if (!Engine) {
+    try {
+      await installModelWithoutEngine();
+      await refreshModel();
+      Object.assign(qp, { state: modelReady ? "done" : "failed", percent: 100, error: modelReady ? null : "download incomplete" });
+      log("INFO", `model installed: ${MODEL.file}`);
+    } catch (err) {
+      Object.assign(qp, { state: "failed", error: String(err.message || err) });
+      log("ERROR", `model download failed: ${err.message || err}`);
+    }
+    return;
+  }
   const h = await Engine.addListener("modelProgress", (p) => { qp.percent = p.percent; qp.detail = `${MODEL.file} · ${(p.received / 1e6).toFixed(0)} / ${(MODEL.bytes / 1e6).toFixed(0)} MB`; });
   try {
     await Engine.downloadModel({ url: MODEL.url, file: MODEL.file, bytes: MODEL.bytes });
@@ -185,7 +216,7 @@ async function pump() {
     const entry = files.get(job.source);
     const audio = await decode(entry.file);
     const env = await workerEnv();
-    const c = call({ type: "job", audio, settings: job.settings, index: jobIndex, env }, progress, audio.channels.map((x) => x.buffer));
+    const c = call({ type: "job", audio, settings: job.settings, index: jobIndex, env }, progress, [...audio.channels.map((x) => x.buffer), ...envTransfer(env)]);
     job.worker = c.id;
     const done = await c.promise;
     for (let i = 0; i < done.files.length; i++) {
@@ -204,15 +235,24 @@ async function pump() {
     setTimeout(pump, 0);
   }
 }
+let workerHasModel = false;
 async function workerEnv() {
   await refreshModel();
-  return {
+  const wasm = modelReady && !Engine;
+  const env = {
     available: ["builtin", "builtin-speech", ...(modelReady ? ["mdx-kim2"] : [])],
-    mdx: modelReady ? (native ? "native" : "wasm") : null,
-    modelUrl: native ? null : localModelUrl(),
+    mdx: modelReady ? (Engine ? "native" : "wasm") : null,
+    modelUrl: !wasm ? null : native ? Capacitor.convertFileSrc((await Filesystem.getUri({ path: MODEL_PATH, directory: Directory.Data })).uri) : localModelUrl(),
     wasmPaths: new URL("local/", location.href).href,
   };
+  // Hand the model to the worker once, read on this thread (app file URLs are not guaranteed inside workers).
+  if (wasm && native && !workerHasModel) {
+    env.modelBytes = new Uint8Array(await (await fetch(env.modelUrl)).arrayBuffer());
+    workerHasModel = true;
+  }
+  return env;
 }
+const envTransfer = (env) => (env.modelBytes ? [env.modelBytes.buffer] : []);
 
 // ------------------------------------------------------------------ previews
 const previews = [];
@@ -228,7 +268,8 @@ async function makePreview(body) {
   const a = Math.max(0, Math.floor(start * audio.sr) - 1), b = Math.min(audio.channels[0].length, Math.ceil(end * audio.sr) + 1);
   const seg = { ...audio, channels: audio.channels.map((c) => c.slice(a, b)) };
   const off = a / audio.sr;
-  const c = call({ type: "preview", audio: seg, settings, start: start - off, end: end - off, env: await workerEnv() }, null, seg.channels.map((x) => x.buffer));
+  const env = await workerEnv();
+  const c = call({ type: "preview", audio: seg, settings, start: start - off, end: end - off, env }, null, [...seg.channels.map((x) => x.buffer), ...envTransfer(env)]);
   const { result } = await c.promise;
   while (previews.length >= 4) previews.shift().forEach((u) => URL.revokeObjectURL(u));
   const urls = {};
@@ -241,7 +282,7 @@ async function makePreview(body) {
 async function hardware() {
   const threads = navigator.hardwareConcurrency || 4;
   let best = { kind: "cpu", name: "on-device", memory_mb: null };
-  if (native) { try { const i = await Engine.deviceInfo(); best = { kind: "cpu", name: i.name || "on-device", memory_mb: i.memoryMb || null }; } catch { } }
+  if (Engine) { try { const i = await Engine.deviceInfo(); best = { kind: "cpu", name: i.name || "on-device", memory_mb: i.memoryMb || null }; } catch { } }
   return { os: Capacitor.getPlatform(), cpu: "on-device", cpu_threads: threads, torch_available: false, devices: [best], best, chunk_seconds: 6 };
 }
 const json = (o) => structuredClone(o);
@@ -296,7 +337,7 @@ async function request(path, opts = {}) {
     if (!job || !["queued", "running"].includes(job.state)) return { ok: false };
     job.cancelRequested = true;
     if (job.state === "queued") { Object.assign(job, { state: "cancelled", message: "cancelled" }); emit("updated", job); }
-    else { worker.postMessage({ type: "cancel", id: job.worker }); if (native) Engine.cancelSeparate().catch(() => {}); }
+    else { worker.postMessage({ type: "cancel", id: job.worker }); if (Engine) Engine.cancelSeparate().catch(() => {}); }
     return { ok: true };
   }
   if ((r = m(/^\/api\/jobs\/([^/]+)\/move$/))) {
@@ -323,7 +364,7 @@ async function request(path, opts = {}) {
   if (path === "/api/preview") return makePreview(body);
   if (path === "/api/qualitypack") { await refreshModel(); return qpStatus(); }
   if (path === "/api/qualitypack/install") { if (qp.state !== "running") installModel(); return qpStatus(); }
-  if (path === "/api/qualitypack/cancel") { if (native) await Engine.cancelDownload().catch(() => {}); return { ok: true }; }
+  if (path === "/api/qualitypack/cancel") { if (Engine) await Engine.cancelDownload().catch(() => {}); return { ok: true }; }
   if (path === "/api/logs") {
     const hw = await hardware();
     return [`Nyxora ${VERSION} (mobile, ${hw.os})`, `Device: ${hw.best.name} · ${hw.cpu_threads} threads`, `Model: ${MODEL.file} ${modelReady ? "installed" : "not installed"}`, "", ...logLines].join("\n");
