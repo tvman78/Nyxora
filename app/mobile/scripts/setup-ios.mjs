@@ -36,12 +36,15 @@ project.save
 patch(join(app, "App", "Base.lproj", "Main.storyboard"), (s) =>
   s.replace('customClass="CAPBridgeViewController" customModule="Capacitor"', 'customClass="NyxViewController" customModule="App" customModuleProvider="target"'));
 
-// 3. onnxruntime
-patch(join(app, "Podfile"), (s) => s.replace("  # Add your Pods here", `  # Add your Pods here\n  pod 'onnxruntime-objc', '${ORT}'`));
+// 3. onnxruntime (needs iOS 15.1+)
+patch(join(app, "Podfile"), (s) => s
+  .replace(/platform :ios, '[^']+'/, "platform :ios, '15.1'")
+  .replace("  # Add your Pods here", `  # Add your Pods here\n  pod 'onnxruntime-objc', '${ORT}'`));
 
-// 4. version numbers
+// 4. minimum iOS and version numbers
 const [maj, min, pat] = version.split(".").map(Number);
 patch(join(app, "App.xcodeproj", "project.pbxproj"), (s) => s
+  .replace(/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/g, "IPHONEOS_DEPLOYMENT_TARGET = 15.1;")
   .replace(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = ${version};`)
   .replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, `CURRENT_PROJECT_VERSION = ${maj * 10000 + min * 100 + pat};`));
 
