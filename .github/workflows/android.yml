@@ -82,7 +82,7 @@ jobs:
           $BT/zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
           if [ -n "$KS_B64" ]; then
             printf %s "$KS_B64" | tr -cd 'A-Za-z0-9+/=' | base64 -d > nyxora.p12
-            export KS_PASS="$(printf %s "$KS_PASS" | tr -d '\r\n')"
+            export KS_PASS="$(printf %s "$KS_PASS" | sed 's/^\xEF\xBB\xBF//' | tr -d '\r\n')"
             $BT/apksigner sign --ks nyxora.p12 --ks-type PKCS12 --ks-pass env:KS_PASS --out "$OUT" aligned.apk
             rm nyxora.p12
           else
