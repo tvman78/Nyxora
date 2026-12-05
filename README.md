@@ -52,7 +52,8 @@ Get **Nyxora-x.y.z-mac-arm64.dmg** (Apple silicon) or **Nyxora-x.y.z-mac-x64.dmg
 [Releases](https://github.com/tvman78/Nyxora/releases), open it and drag Nyxora to Applications. The app is ad-hoc signed
 but not notarized by Apple, so macOS blocks the first launch: on macOS 15 or newer open it once, then click **Open Anyway** in
 System Settings > Privacy & Security; on macOS 12-14 right-click Nyxora in Applications and choose **Open** (or run
-`xattr -dr com.apple.quarantine /Applications/Nyxora.app`). To update, install the newer DMG over the old app.
+`xattr -dr com.apple.quarantine /Applications/Nyxora.app`). From v0.1.4 the app updates itself: it downloads new versions in the
+background and swaps them in when you press **Restart now**; **Check for updates** in the top bar checks right away.
 
 ## Download (Android)
 
@@ -60,7 +61,8 @@ Get **Nyxora-x.y.z-android.apk** from [Releases](https://github.com/tvman78/Nyxo
 Android asks once to allow installs from your browser or file manager. Everything runs on the phone, offline. For AI
 separation tap **Quality Pack not installed** and **Install** (one model, about 67 MB). Phones separate vocals and
 instrumental; multi-stem separation and de-reverb need the desktop app. Saved files go to **Documents/Nyxora**; tap a
-finished file to share it. To update, install the newer APK over the old one.
+finished file to share it. From v0.1.4 the app updates itself: tap **Check for updates**, then **Install** and confirm
+Android's prompt (settings and the model are kept).
 
 ## Download (iPhone and iPad)
 
