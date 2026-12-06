@@ -484,10 +484,33 @@
   S: ["Asli", "Vokal", "Instrumental", "Ucapan", "Latar", "Drum", "Bass", "Lainnya", "Gitar", "Piano", "Mix"],
   P: ["Vokal Bersih", "Instrumental Murni", "Kejelasan Suara Podcast", "Pratinjau Cepat", "Semua Stem", "Slowed + Reverb", "Penguat Bass", "Percepat"] };
 
+  // Category cards: sub-group titles, header summaries and empty states.
+  // Keys: outputs, grp_tone, grp_space, grp_clean, grp_level, custom, fx_active, files_empty, queue_empty
+  const UI2 = {
+    en: ["Outputs", "Tone & tempo", "Reverb & space", "Cleanup", "Silence & level", "Custom", "active", "No files yet", "The queue is empty. Add files and press “Add to queue”."],
+    tr: ["Çıktılar", "Ton ve tempo", "Reverb ve ortam", "Temizlik", "Sessizlik ve seviye", "Özel", "aktif", "Henüz dosya yok", "Kuyruk boş. Dosya ekleyip “Kuyruğa ekle”ye basın."],
+    es: ["Salidas", "Tono y tempo", "Reverb y espacio", "Limpieza", "Silencio y nivel", "Personalizado", "activos", "Aún no hay archivos", "La cola está vacía. Añade archivos y pulsa “Añadir a la cola”."],
+    pt: ["Saídas", "Tom e andamento", "Reverb e ambiente", "Limpeza", "Silêncio e nível", "Personalizado", "ativos", "Nenhum arquivo ainda", "A fila está vazia. Adicione arquivos e toque em “Adicionar à fila”."],
+    fr: ["Sorties", "Tonalité et tempo", "Réverb et espace", "Nettoyage", "Silence et niveau", "Personnalisé", "actifs", "Aucun fichier pour l’instant", "La file est vide. Ajoutez des fichiers puis « Ajouter à la file »."],
+    de: ["Ausgaben", "Klang & Tempo", "Hall & Raum", "Bereinigung", "Stille & Pegel", "Benutzerdefiniert", "aktiv", "Noch keine Dateien", "Die Warteschlange ist leer. Dateien hinzufügen und „Zur Warteschlange“ drücken."],
+    it: ["Uscite", "Tono e tempo", "Riverbero e spazio", "Pulizia", "Silenzio e livello", "Personalizzato", "attivi", "Nessun file", "La coda è vuota. Aggiungi file e premi “Aggiungi alla coda”."],
+    ru: ["Выходы", "Тон и темп", "Реверб и пространство", "Очистка", "Тишина и уровень", "Свой", "акт.", "Файлов пока нет", "Очередь пуста. Добавьте файлы и нажмите «В очередь»."],
+    uk: ["Виходи", "Тон і темп", "Реверб і простір", "Очищення", "Тиша і рівень", "Власний", "акт.", "Файлів поки немає", "Черга порожня. Додайте файли й натисніть «До черги»."],
+    pl: ["Wyjścia", "Barwa i tempo", "Pogłos i przestrzeń", "Czyszczenie", "Cisza i poziom", "Własne", "aktywne", "Brak plików", "Kolejka jest pusta. Dodaj pliki i naciśnij „Dodaj do kolejki”."],
+    ar: ["المخرجات", "النغمة والإيقاع", "الصدى والمساحة", "التنظيف", "الصمت والمستوى", "مخصص", "مفعّل", "لا توجد ملفات بعد", "قائمة الانتظار فارغة. أضف ملفات واضغط «إضافة إلى القائمة»."],
+    hi: ["आउटपुट", "टोन और टेम्पो", "रिवर्ब और स्पेस", "सफ़ाई", "मौन और स्तर", "कस्टम", "सक्रिय", "अभी कोई फ़ाइल नहीं", "कतार खाली है। फ़ाइलें जोड़ें और “कतार में जोड़ें” दबाएँ।"],
+    zh: ["输出", "音色与速度", "混响与空间", "清理", "静音与电平", "自定义", "项启用", "还没有文件", "队列为空。添加文件后点击“加入队列”。"],
+    ja: ["出力", "音色とテンポ", "リバーブと空間", "クリーンアップ", "無音とレベル", "カスタム", "件有効", "ファイルがまだありません", "キューは空です。ファイルを追加して「キューに追加」を押してください。"],
+    ko: ["출력", "톤 및 템포", "리버브 및 공간", "정리", "무음 및 레벨", "사용자 지정", "개 사용", "아직 파일이 없습니다", "대기열이 비어 있습니다. 파일을 추가하고 “대기열에 추가”를 누르세요."],
+    id: ["Keluaran", "Nada & tempo", "Reverb & ruang", "Pembersihan", "Hening & level", "Kustom", "aktif", "Belum ada file", "Antrean kosong. Tambahkan file lalu tekan “Tambah ke antrean”."],
+  };
+  const UI2_KEYS = ["outputs", "grp_tone", "grp_space", "grp_clean", "grp_level", "custom", "fx_active", "files_empty", "queue_empty"];
+
   window.I18N = {};
   window.LANGS = [];
   for (const [code, d] of Object.entries(L)) {
     const dict = { ...d.s };
+    UI2_KEYS.forEach((k, i) => { if (UI2[code] && UI2[code][i]) dict[k] = UI2[code][i]; });
     STEMS.forEach((s, i) => { if (d.S && d.S[i]) dict["stem_" + s] = d.S[i]; });
     PRESETS.forEach((p, i) => { if (d.P && d.P[i]) dict["preset_" + p] = d.P[i]; });
     window.I18N[code] = dict;

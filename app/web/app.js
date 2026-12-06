@@ -72,16 +72,60 @@ function applyLang() {
 }
 
 // ---------------------------------------------------------------- settings UI
+const PRESET_ICONS = {
+  "clean-vocals": "mic", "pure-instrumental": "note", "podcast-clarity": "chat", "quick-preview": "bolt",
+  "all-stems": "layers", "slowed-reverb": "moon", "bass-boost": "speaker", nightcore: "forward",
+};
+const icon = (name) => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
 function renderPresets() {
   const box = $("#presets");
   box.innerHTML = "";
   for (const [id, p] of Object.entries(info.presets)) {
     const b = document.createElement("button");
-    b.textContent = t("preset_" + id, p.label);
+    const label = t("preset_" + id, p.label);
+    b.innerHTML = `${icon(PRESET_ICONS[id] || "spark")}<span></span>`;
+    b.querySelector("span").textContent = label;
+    b.title = label;
     b.classList.toggle("on", id === presetName);
     b.onclick = () => applyPreset(id);
     box.appendChild(b);
   }
+  updateSummaries();
+}
+
+// One-line summary of each category, shown in its header (useful when the card is collapsed).
+function updateSummaries() {
+  if (!settings || !info) return;
+  const set = (id, text, on = false) => { const el = $("#" + id); el.textContent = text; el.classList.toggle("on", on); };
+  const custom = presetName === "custom" || !info.presets[presetName];
+  set("sumPreset", custom ? t("custom", "Custom") : t("preset_" + presetName, info.presets[presetName].label), !custom);
+  set("sumWorkflow", $(`#workflow button[data-v="${settings.workflow}"] span`)?.textContent || "");
+  set("sumMode", $(`#mode button[data-v="${settings.mode}"]`)?.textContent || "");
+  const p = settings.post;
+  const active = [p.bass_db > 0, Math.abs(p.speed - 1) > 1e-6, p.reverb_mix > 0, p.denoise > 0, p.dereverb, p.residual_cleanup,
+    p.trim_silence, p.remove_silence, p.normalize !== "off"].filter(Boolean).length;
+  set("sumFx", active ? `${active} ${t("fx_active", "active")}` : t("off", "Off"), active > 0);
+  const bits = settings.export.bit_depth === "source" ? "" : ` · ${settings.export.bit_depth === "float" ? "32f" : settings.export.bit_depth + "-bit"}`;
+  set("sumExport", `${String(settings.export.format).toUpperCase()}${bits}`);
+}
+
+// Remember which category cards the user collapsed.
+function bindGroups() {
+  const saved = JSON.parse(localStorage.getItem("nyx-groups") || "{}");
+  $$(".settings details.group").forEach((d) => {
+    if (d.id in saved) d.open = saved[d.id];
+    d.addEventListener("toggle", () => {
+      const s = JSON.parse(localStorage.getItem("nyx-groups") || "{}");
+      s[d.id] = d.open;
+      localStorage.setItem("nyx-groups", JSON.stringify(s));
+    });
+  });
+  // Any change inside the settings refreshes the header summaries.
+  const refresh = () => requestAnimationFrame(updateSummaries);
+  $(".settings").addEventListener("input", refresh);
+  $(".settings").addEventListener("change", refresh);
+  $(".settings").addEventListener("click", refresh);
 }
 
 function applyPreset(id) {
@@ -117,7 +161,7 @@ function renderStems() {
 function syncControls() {
   $$("#workflow button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.workflow));
   $$("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.mode));
-  $("#mode").style.display = settings.workflow === "tools" ? "none" : "";
+  $("#modeSec").hidden = settings.workflow === "tools"; // audio tools have no separation quality or stems
   const valid = STEMS[settings.workflow];
   settings.stems = (settings.stems || []).filter((s) => valid.includes(s));
   if (!settings.stems.length) settings.stems = settings.workflow === "tools" ? ["mix"] : valid.slice(0, 2);
@@ -132,12 +176,14 @@ function syncControls() {
   $("#output_dir").value = settings.output_dir || info.output_dir;
   $("#skip_empty").checked = settings.skip_empty;
   updateNaming();
+  updateSummaries();
 }
 
 function showVal(el) {
+  const v = parseFloat(el.value);
+  if (el.type === "range") el.style.setProperty("--p", `${((v - el.min) / (el.max - el.min)) * 100}%`);
   const out = el.parentElement.querySelector("output");
   if (!out) return;
-  const v = parseFloat(el.value);
   out.textContent = el.id === "speed" ? `${v.toFixed(2)}×` : el.id === "bass_db" ? `+${v} dB` : el.id.startsWith("reverb_decay") ? `${v}s` : v === 0 ? t("off", "Off") : Math.round(v * 100) + "%";
 }
 
@@ -197,11 +243,16 @@ function renderFiles() {
     const li = document.createElement("li");
     li.classList.toggle("sel", f.path === selected);
     const bits = (f.subtype || "").replace("PCM_", "") + (f.subtype?.startsWith("PCM") ? "-bit" : "");
-    li.innerHTML = `<span>${escapeHtml(f.name)}</span><span class="meta">${fmtTime(f.duration)} · ${(f.sr / 1000).toFixed(1)} kHz · ${bits} · ${f.channels}ch <button class="ghost" title="Remove">✕</button></span>`;
+    li.innerHTML = `<span class="fi">${icon("wave")}</span>
+      <span class="fn"><b title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</b><span class="meta">${fmtTime(f.duration)} · ${(f.sr / 1000).toFixed(1)} kHz · ${bits} · ${f.channels}ch</span></span>
+      <button class="ghost" title="Remove" aria-label="Remove">${icon("x")}</button>`;
     li.onclick = () => { selected = f.path; renderFiles(); };
     li.querySelector("button").onclick = (e) => { e.stopPropagation(); files = files.filter((x) => x !== f); if (selected === f.path) selected = files[0]?.path || null; renderFiles(); };
     ul.appendChild(li);
   }
+  $("#fileCount").textContent = files.length;
+  $("#fileCount").hidden = !files.length;
+  $("#filesEmpty").hidden = files.length > 0;
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -242,7 +293,7 @@ function renderJobs() {
       <div class="jt"><b title="${escapeHtml(j.source)}">${escapeHtml(j.name)}</b>
         <span class="acts">
           ${j.state === "queued" ? `<button data-a="up">↑</button><button data-a="down">↓</button>` : ""}
-          ${active ? `<button data-a="cancel">✕</button>` : `<button data-a="remove" class="ghost">🗑</button>`}
+          ${active ? `<button data-a="cancel" aria-label="Cancel">${icon("x")}</button>` : `<button data-a="remove" class="ghost" aria-label="Remove">${icon("trash")}</button>`}
         </span></div>
       <div class="bar"><i style="width:${(j.progress * 100).toFixed(1)}%"></i></div>
       <div class="st"><span>${t(j.state, j.state)}${j.state === "running" ? " · " + escapeHtml(tMsg(j.message || "")) : ""}</span><span>${Math.round(j.progress * 100)}%${eta}</span></div>
@@ -257,6 +308,9 @@ function renderJobs() {
     });
     ul.appendChild(li);
   }
+  $("#jobCount").textContent = jobs.length;
+  $("#jobCount").hidden = !jobs.length;
+  $("#jobsEmpty").hidden = jobs.length > 0;
 }
 
 function bindQueue() {
@@ -319,6 +373,7 @@ async function renderPreview() {
     const lead = ab.players.original;
     lead.ontimeupdate = () => {
       $("#abSeek").value = lead.duration ? (lead.currentTime / lead.duration) * 1000 : 0;
+    showVal($("#abSeek"));
       $("#abTime").textContent = `${fmtTime(r.start + lead.currentTime)} / ${fmtTime(r.end)}`;
       for (const a of Object.values(ab.players)) if (a !== lead && Math.abs(a.currentTime - lead.currentTime) > 0.04) a.currentTime = lead.currentTime;
     };
@@ -364,6 +419,7 @@ function bindAb() {
   $("#btnPreview").onclick = renderPreview;
   $("#abPlay").onclick = toggleAb;
   $("#abSeek").oninput = (e) => {
+    showVal(e.target);
     const lead = ab.players.original;
     if (!lead?.duration) return;
     const tm = (e.target.value / 1000) * lead.duration;
@@ -484,7 +540,8 @@ async function boot() {
   $("#lang").innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.name}</option>`).join("");
   $("#lang").value = currentLang();
   $("#lang").onchange = (e) => { localStorage.setItem("nyx-lang", e.target.value); applyLang(); };
-  bindControls(); bindDrop(); bindQueue(); bindAb(); bindLogs(); bindQp(); bindShell();
-  renderPresets(); syncControls(); applyLang(); connectEvents();
+  bindControls(); bindDrop(); bindQueue(); bindAb(); bindLogs(); bindQp(); bindShell(); bindGroups();
+  renderPresets(); syncControls(); applyLang(); renderFiles(); connectEvents();
+  showVal($("#abSeek"));
 }
 boot().catch((e) => { document.body.insertAdjacentHTML("afterbegin", `<p style="color:#ff5c7a;padding:20px">${t("unreachable", "Engine not reachable")}: ${escapeHtml(e.message)}</p>`); });
