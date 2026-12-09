@@ -92,7 +92,30 @@ def create_app(token: str | None = None) -> FastAPI:
 
     @app.get("/api/hardware")
     def hardware():
-        return detect().to_dict()
+        from .separation import runtime
+
+        data = detect().to_dict()
+        best = data["best"]
+        usable = runtime.gpu_usable()
+        if usable:
+            reason = "gpu"
+        elif best["kind"] != "cpu" and not data["torch_available"]:
+            reason = "gpu_needs_pack"     # a GPU is present, the Quality Pack (torch) is not installed
+        elif best["kind"] != "cpu":
+            reason = "gpu_low_memory"     # too little GPU memory: the CPU is safer
+        else:
+            reason = "cpu"
+        data["compute"] = {"device": runtime.device(), "gpu_usable": usable, "reason": reason}
+        return data
+
+    @app.post("/api/estimate")
+    def estimate_time(body: dict):
+        """Planned processing time for files of the given durations (seconds) with these settings."""
+        from .estimate import estimate_files
+
+        settings = settings_from(body)
+        durations = [float(d) for d in (body.get("durations") or []) if d and float(d) > 0][:500]
+        return estimate_files(durations, settings)
 
     @app.get("/api/info")
     def info():
@@ -110,7 +133,15 @@ def create_app(token: str | None = None) -> FastAPI:
 
     @app.post("/api/probe")
     def probe_file(body: dict):
-        return probe(Path(check_source(body.get("source", ""))))
+        src = Path(check_source(body.get("source", "")))
+        try:
+            info = probe(src)
+        except Exception as exc:
+            log.warning("probe failed for %s: %s", src, exc)
+            raise HTTPException(400, "The file could not be read (damaged or unsupported format)")
+        if not info.get("duration"):
+            raise HTTPException(400, "The file contains no audio")
+        return info
 
     @app.post("/api/naming/preview")
     def naming_preview(body: dict):
@@ -196,6 +227,9 @@ def create_app(token: str | None = None) -> FastAPI:
         ws = TempWorkspace("preview").__enter__()
         try:
             data = pipeline.preview(src, settings, start, end, ws.dir)
+        except pipeline.JobError as exc:
+            ws.cleanup()
+            raise HTTPException(400, str(exc))
         except Exception as exc:
             ws.cleanup()
             log.exception("preview failed")

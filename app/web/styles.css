@@ -163,6 +163,22 @@ button.badge { cursor: pointer; }
 [dir=rtl] .checks label.check input[type=checkbox]:checked::after { transform: rotate(-45deg) scale(1); background: none; }
 .checks label.check:has(input:checked) { background: var(--tint); border-color: rgba(76, 195, 255, .45); color: #e6f6ff; }
 
+/* refine card, device line, estimate */
+.hint { display: block; margin: -2px 0 10px; padding-inline-start: 42px; line-height: 1.45; font-size: 11.5px; }
+label.row.slider + .hint { padding-inline-start: 0; margin-top: -6px; }
+.scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin: -8px 0 10px; }
+.device { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; padding: 9px 11px; border-radius: var(--r); font-size: 12px; line-height: 1.4;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text2); }
+.device .ic { width: 16px; height: 16px; margin-top: 1px; color: var(--muted); }
+.device.gpu { border-color: rgba(61, 220, 151, .3); color: #bff3dc; }
+.device.gpu .ic { color: var(--ok); }
+.device.warn .ic { color: var(--warn); }
+.estimate { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.estimate .ic { width: 16px; height: 16px; color: var(--blue); }
+.job.paused { border-color: rgba(255, 182, 72, .35); }
+.job.paused .st > span:first-child::before { background: var(--warn); box-shadow: none; }
+.job .dev { font-size: 10.5px; padding: 0 6px; border-radius: 99px; border: 1px solid var(--line2); color: var(--muted); }
+
 /* rows */
 label.row { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; font-size: 13px; color: var(--text2); margin: 9px 0; }
 label.row.slider { grid-template-columns: 1fr auto; row-gap: 4px; margin: 10px 0 12px; }

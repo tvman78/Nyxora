@@ -15,17 +15,51 @@ from pathlib import Path
 
 import numpy as np
 
-from . import naming
+from . import naming, refine
 from .audio import LOSSY, Audio, load, save
 from .config import paths
 from .dsp import cleanup, effects, level
 from .logs import get
-from .separation.base import CancelToken, Progress, scaled
+from .separation import runtime
+from .separation.base import Cancelled, CancelToken, Progress, scaled
 from .separation.registry import first_available, get_backend, is_available
 from .settings import JobSettings
 from .tempfiles import TempWorkspace
 
 log = get("pipeline")
+
+
+class JobError(Exception):
+    """A problem with the input the user can act on. code is translated by the UI."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def load_checked(source: Path, temp_dir: Path) -> Audio:
+    """Load a file, turning missing / unreadable / empty input into a clear JobError."""
+    if not source.exists():
+        raise JobError("missing", f"The file no longer exists: {source.name}")
+    if source.is_dir():
+        raise JobError("unreadable", f"Not an audio file: {source.name}")
+    try:
+        if source.stat().st_size == 0:
+            raise JobError("empty", f"The file is empty: {source.name}")
+        audio = load(source, temp_dir=temp_dir)
+    except JobError:
+        raise
+    except MemoryError:
+        raise JobError("memory", f"Not enough memory to open {source.name}")
+    except Exception as exc:
+        log.warning("cannot read %s: %s", source, exc)
+        raise JobError("unreadable", f"The file could not be read (damaged or unsupported format): {source.name}")
+    if audio.frames == 0 or not np.isfinite(audio.data).all():
+        if audio.frames and not np.isfinite(audio.data).all():
+            audio.data = np.nan_to_num(audio.data, nan=0.0, posinf=1.0, neginf=-1.0)
+        else:
+            raise JobError("empty", f"The file contains no audio: {source.name}")
+    return audio
 
 # Ordered preferences per workflow/mode; the first installed model wins.
 PLANS: dict[str, dict[str, list[str]]] = {
@@ -89,39 +123,128 @@ def choose_model(settings: JobSettings) -> tuple[str, list[str]]:
     return chosen, notes
 
 
+def ensemble_partner(settings: JobSettings, model_id: str) -> str | None:
+    """Second model averaged with the first in Maximum mode (vocals/speech), if one is installed."""
+    if settings.mode != "max" or model_id.startswith("builtin") or settings.workflow in ("stems", "tools"):
+        return None
+    return next((m for m in ("melband-roformer", "htdemucs_ft") if m != model_id and is_available(m)), None)
+
+
+_FAMILY = {"bs-roformer": "roformer", "melband-roformer": "roformer", "mdx-kim2": "mdx",
+           "htdemucs": "demucs", "htdemucs_ft": "demucs", "htdemucs_6s": "demucs"}
+
+
+def refine_partner(model_id: str) -> str | None:
+    """Model for the deep-refine second pass: a different architecture than the first pass.
+
+    A model run again on its own instrumental finds practically nothing (measured: MelBand RoFormer
+    on its own output left a residue at -115 dB), so the second look has to come from another family.
+    """
+    if model_id.startswith("builtin"):
+        return None
+    family = _FAMILY.get(model_id)
+    return next((m for m in ("mdx-kim2", "melband-roformer", "bs-roformer", "htdemucs")
+                 if _FAMILY.get(m) != family and is_available(m)), None)
+
+
 def separate(audio: Audio, settings: JobSettings, progress: Progress | None = None,
              cancel: CancelToken | None = None) -> tuple[dict[str, np.ndarray], str, list[str]]:
-    """Run the separation stage for a workflow; returns stems, model id and notes."""
+    """Run the separation stage for a workflow; returns stems, model id and notes.
+
+    On the GPU, an out-of-memory error frees the card and repeats the stage on the CPU at the same
+    quality, so the job still finishes.
+    """
     if settings.workflow == "tools":
         return {"mix": audio.data}, "none", []
+    dev = runtime.device()
+    try:
+        return _separate(audio, settings, progress, cancel)
+    except Cancelled:
+        raise
+    except Exception as exc:
+        if dev == "cpu" or not runtime.is_oom(exc):
+            raise
+        log.warning("GPU ran out of memory (%s); repeating on the CPU", exc)
+        runtime.models.drop_device(dev)
+        with runtime.cpu_only():
+            stems, model, notes = _separate(audio, settings, progress, cancel)
+        notes.insert(0, "The GPU ran out of memory: this file was finished on the CPU at the same quality.")
+        return stems, model, notes
+
+
+def _separate(audio: Audio, settings: JobSettings, progress: Progress | None,
+              cancel: CancelToken | None) -> tuple[dict[str, np.ndarray], str, list[str]]:
     model_id, notes = choose_model(settings)
     sep = get_backend(model_id)
     neural = not model_id.startswith("builtin")
-    multi_pass = settings.mode == "max" and neural and settings.workflow != "stems"
-    main_end = 0.5 if multi_pass else 0.9
-    log.info("separating with %s (%s/%s)", model_id, settings.workflow, settings.mode)
-    stems = sep.separate(audio.data, audio.sr, scaled(progress, 0.0, main_end), cancel)
+    p = settings.post
+    pair = settings.workflow in ("vocals", "speech")
+    second = ensemble_partner(settings, model_id)
+    partner = refine_partner(model_id) if (pair and p.refine) else None
+    second_pass = pair and neural and (bool(partner) or p.residual_cleanup)
+    # Progress budget of this stage (0..0.9), split by how many model passes will run.
+    passes = 1 + bool(second) + bool(second_pass)
+    span = (0.8 if (pair and (p.refine or p.texture > 0 or p.vocal_dry > 0)) else 0.9) / passes
+    at = 0.0
 
-    if multi_pass:
+    def stage() -> Progress:
+        nonlocal at
+        s = scaled(progress, at, at + span)
+        at += span
+        return s
+
+    log.info("separating with %s (%s/%s) on %s", model_id, settings.workflow, settings.mode, runtime.device())
+    stems = sep.separate(audio.data, audio.sr, stage(), cancel)
+
+    if second and "vocals" in stems:
         # Ensemble: average with a second architecture to cancel model-specific artefacts.
-        second = next((m for m in ("melband-roformer", "htdemucs_ft") if m != model_id and is_available(m)), None)
-        if second and "vocals" in stems:
-            other = get_backend(second).separate(audio.data, audio.sr, scaled(progress, main_end, 0.75), cancel)
-            if "vocals" in other:
-                stems["vocals"] = 0.5 * (stems["vocals"] + other["vocals"])
-                stems["instrumental"] = audio.data - stems["vocals"]
-                notes.append(f"Ensemble: {model_id} + {second}")
+        other = get_backend(second).separate(audio.data, audio.sr, stage(), cancel)
+        if "vocals" in other:
+            stems["vocals"] = 0.5 * (stems["vocals"] + other["vocals"])
+            stems["instrumental"] = audio.data - stems["vocals"]
+            notes.append(f"Ensemble: {model_id} + {second}")
     if "instrumental" not in stems and "vocals" in stems:
         stems["instrumental"] = audio.data - stems["vocals"]
+    has_pair = pair and "vocals" in stems and "instrumental" in stems
 
-    if settings.post.residual_cleanup and neural and "instrumental" in stems and "vocals" in stems:
-        # Second pass on the instrumental removes leftover vocals, breaths and vocal reverb.
+    if second_pass and has_pair:
+        # Second pass on the instrumental finds leftover vocals, breaths and vocal reverb.
         cancel and cancel.check()
-        residue = sep.separate(stems["instrumental"], audio.sr, scaled(progress, 0.75, 0.9), cancel)
-        if "vocals" in residue:
-            stems["instrumental"] = stems["instrumental"] - residue["vocals"]
-            stems["vocals"] = stems["vocals"] + residue["vocals"]
-            notes.append("Residual vocal cleanup applied to the instrumental.")
+        if partner:
+            residue = get_backend(partner).separate(stems["instrumental"], audio.sr, stage(), cancel).get("vocals")
+            if progress:
+                progress(at, "refining")
+            stems["vocals"], stems["instrumental"] = refine.deep_refine(
+                audio.data, stems["vocals"], stems["instrumental"], audio.sr, residue, cancel=cancel)
+            notes.append(f"Deep refine: second look by {partner}, applied only where the voice was.")
+        else:
+            residue = sep.separate(stems["instrumental"], audio.sr, stage(), cancel).get("vocals")
+            if residue is not None:
+                stems["instrumental"] = stems["instrumental"] - residue
+                stems["vocals"] = stems["vocals"] + residue
+                notes.append("Residual vocal cleanup applied to the instrumental.")
+    elif p.refine and pair:
+        notes.append("Deep refine needs the Quality Pack (a second model); skipped.")
+
+    if p.texture > 0 and has_pair:
+        cancel and cancel.check()
+        if progress:
+            progress(max(at, 0.8), "refining")
+        stems["vocals"], stems["instrumental"] = refine.protect_texture(
+            audio.data, stems["vocals"], stems["instrumental"], audio.sr, p.texture, cancel=cancel)
+        notes.append("Instrumental texture protection applied.")
+
+    vocal_wanted = not settings.stems or any(s in ("vocals", "speech") for s in settings.stems)
+    if p.vocal_dry > 0 and pair and "vocals" in stems and vocal_wanted:
+        cancel and cancel.check()
+        if progress:
+            progress(max(at, 0.85), "refining")
+        dry = None
+        if is_available("dereverb"):
+            dry = get_backend("dereverb").separate(stems["vocals"], audio.sr, None, cancel).get("dry")
+        stems["vocals"] = refine.vocal_character(stems["vocals"], audio.sr, p.vocal_dry, dry, cancel=cancel)
+        notes.append(f"Vocal character: {round(p.vocal_dry * 100)}% dry studio.")
+
     if settings.workflow == "speech":
         stems = {SPEECH_NAMES.get(k, k): v for k, v in stems.items()}
     if progress:
@@ -138,7 +261,15 @@ def post_process(data: np.ndarray, sr: int, settings: JobSettings, stem: str,
     ceiling = p.ceiling_db if p.ceiling_db is not None else (-1.0 if settings.export.format in LOSSY else -0.1)
     if p.dereverb and stem in ("vocals", "speech", "mix"):
         if is_available("dereverb"):
-            res = get_backend("dereverb").separate(out, sr, None, cancel)
+            dev = runtime.device()
+            try:
+                res = get_backend("dereverb").separate(out, sr, None, cancel)
+            except Exception as exc:
+                if dev == "cpu" or not runtime.is_oom(exc):
+                    raise
+                runtime.models.drop_device(dev)
+                with runtime.cpu_only():
+                    res = get_backend("dereverb").separate(out, sr, None, cancel)
             out = res.get("dry", out)
         else:
             notes.append("De-reverb needs the Quality Pack; skipped.")
@@ -180,9 +311,7 @@ def run(source: str | Path, settings: JobSettings, progress: Progress | None = N
     with TempWorkspace("job") as ws:
         if progress:
             progress(0.0, "loading")
-        audio = load(source, temp_dir=ws.dir)
-        if audio.frames == 0:
-            raise ValueError("the file contains no audio")
+        audio = load_checked(source, ws.dir)
         cancel.check()
         stems, model, notes = separate(audio, settings, scaled(progress, 0.02, 0.85), cancel)
         result.model, result.notes = model, notes
@@ -228,7 +357,7 @@ def preview(source: str | Path, settings: JobSettings, start: float, end: float,
             cache_dir: Path, cancel: CancelToken | None = None) -> dict:
     """Separate only [start, end] for A/B listening. Files go to cache_dir (temp, owned by caller)."""
     source = Path(source).expanduser().resolve()
-    full = load(source, temp_dir=cache_dir)
+    full = load_checked(source, cache_dir)
     end = min(end, full.duration)
     start = max(0.0, min(start, end - 0.5))
     seg = full.segment(start, end)

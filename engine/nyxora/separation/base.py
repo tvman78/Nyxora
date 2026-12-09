@@ -13,17 +13,39 @@ class Cancelled(Exception):
 
 
 class CancelToken:
+    """Cancel and pause signal for a running job.
+
+    check() is called between processing steps (chunks, passes, stems): it raises Cancelled after
+    cancel(), and while the token is paused it waits there, so a running job can be held and
+    resumed without losing the work already done.
+    """
+
     def __init__(self) -> None:
         self._event = threading.Event()
+        self._running = threading.Event()
+        self._running.set()
 
     def cancel(self) -> None:
         self._event.set()
+        self._running.set()  # a paused job must wake up to see the cancel
+
+    def pause(self) -> None:
+        self._running.clear()
+
+    def resume(self) -> None:
+        self._running.set()
 
     @property
     def cancelled(self) -> bool:
         return self._event.is_set()
 
+    @property
+    def paused(self) -> bool:
+        return not self._running.is_set()
+
     def check(self) -> None:
+        while not self._running.wait(0.25):
+            pass
         if self._event.is_set():
             raise Cancelled()
 

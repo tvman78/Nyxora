@@ -10,8 +10,8 @@ const STEMS = {
   stems: ["vocals", "drums", "bass", "guitar", "piano", "other", "instrumental"],
   tools: ["mix"],
 };
-const POST_NUM = ["bass_db", "speed", "reverb_mix", "reverb_decay", "denoise", "normalize_target"];
-const POST_BOOL = ["keep_pitch", "dereverb", "residual_cleanup", "trim_silence", "remove_silence"];
+const POST_NUM = ["bass_db", "speed", "reverb_mix", "reverb_decay", "denoise", "normalize_target", "vocal_dry", "texture"];
+const POST_BOOL = ["keep_pitch", "dereverb", "residual_cleanup", "trim_silence", "remove_silence", "refine"];
 
 let info = null, settings = null, presetName = "custom";
 let files = [], selected = null, jobs = [], paused = false;
@@ -28,6 +28,14 @@ async function api(path, opts = {}) {
   return (res.headers.get("content-type") || "").includes("json") ? res.json() : res.text();
 }
 const media = (url) => (url.startsWith("blob:") ? url : `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(TOKEN)}`);
+
+// Engine error texts that the UI has translations for.
+const ERR_TEXT = { "The file could not be read": "err_unreadable", "The file contains no audio": "err_empty",
+  "The file no longer exists": "err_missing", "Not enough memory": "err_memory" };
+function tErr(msg) {
+  const hit = Object.keys(ERR_TEXT).find((k) => String(msg).startsWith(k));
+  return hit ? t(ERR_TEXT[hit], msg) : msg;
+}
 
 function toast(msg, ms = 2600) {
   const el = $("#toast");
@@ -47,6 +55,11 @@ function tNote(n) {
   if (n.startsWith("De-reverb needs the Quality Pack")) return t("note_dereverb");
   if ((m = n.match(/^Ensemble: (.+)$/))) return `${t("note_ensemble")} ${m[1]}`;
   if (n.startsWith("Residual vocal cleanup")) return t("note_residual");
+  if (n.startsWith("The GPU ran out of memory")) return t("note_gpu_fallback");
+  if (n.startsWith("Deep refine needs")) return t("note_refine_qp");
+  if ((m = n.match(/^Deep refine: second look by (\S+?),/))) return `${t("note_refine")} (${m[1]})`;
+  if (n.startsWith("Instrumental texture protection")) return t("note_texture");
+  if ((m = n.match(/^Vocal character: (\d+)%/))) return `${t("vocal_char")}: ${m[1]}% ${t("vc_dry")}`;
   return n;
 }
 function tMsg(msg) {
@@ -66,7 +79,9 @@ function applyLang() {
   const lang = currentLang();
   document.documentElement.lang = lang;
   document.documentElement.dir = LANGS.find((l) => l.code === lang)?.rtl ? "rtl" : "ltr";
-  if (info) { renderPresets(); refreshModels(); showVal($("#speed")); }
+  if (info) { renderPresets(); refreshModels(); showVal($("#speed")); showVal($("#vocal_dry")); showVal($("#texture")); }
+  if (info && info.hardware && info.hardware.compute) showDevice(info.hardware);
+  if (settings) scheduleEstimate();
   renderStems(); renderJobs(); renderAbButtons();
   $("#btnPause").textContent = paused ? t("resume", "Resume") : t("pause", "Pause");
 }
@@ -108,6 +123,68 @@ function updateSummaries() {
   set("sumFx", active ? `${active} ${t("fx_active", "active")}` : t("off", "Off"), active > 0);
   const bits = settings.export.bit_depth === "source" ? "" : ` · ${settings.export.bit_depth === "float" ? "32f" : settings.export.bit_depth + "-bit"}`;
   set("sumExport", `${String(settings.export.format).toUpperCase()}${bits}`);
+  const refineOn = [p.refine, p.vocal_dry > 0, p.texture > 0].filter(Boolean).length;
+  set("sumRefine", refineOn ? `${refineOn} ${t("fx_active", "active")}` : t("off", "Off"), refineOn > 0);
+  saveSettings();
+  scheduleEstimate();
+}
+
+// ---------------------------------------------------------------- settings memory
+// The current settings are kept in the browser storage and restored at the next start.
+let saveTimer;
+function saveSettings() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem("nyx-settings", JSON.stringify({ v: 1, preset: presetName, settings })); } catch { }
+  }, 300);
+}
+function restoreSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("nyx-settings") || "null");
+    if (!saved || !saved.settings) return;
+    const d = structuredClone(info.defaults), s = saved.settings;
+    // Merge into the current defaults: fields added in newer versions keep their default value.
+    const pick = (base, src) => Object.fromEntries(Object.keys(base).map((k) => [k, src && k in src && typeof src[k] === typeof base[k] ? src[k] : base[k]]));
+    settings = { ...pick(d, s), post: pick(d.post, s.post), export: pick(d.export, s.export),
+      stems: Array.isArray(s.stems) ? s.stems : d.stems, output_dir: s.output_dir || null, model: d.model };
+    if (!info.workflows.includes(settings.workflow)) settings.workflow = d.workflow;
+    if (!info.modes.includes(settings.mode)) settings.mode = d.mode;
+    if (!info.formats.includes(settings.export.format)) settings.export.format = d.export.format;
+    presetName = saved.preset in info.presets ? saved.preset : "custom";
+  } catch { settings = structuredClone(info.defaults); }
+}
+
+// ---------------------------------------------------------------- compute device + time estimate
+function showDevice(h) {
+  const c = h && h.compute, el = $("#device");
+  if (!c) return;
+  const name = h.best && h.best.kind !== "cpu" ? h.best.name : "";
+  const text = { gpu: `${t("dev_gpu", "GPU: fast mode")} · ${name}`, cpu: t("dev_cpu", "CPU mode: full quality, takes longer"),
+    gpu_needs_pack: `${t("dev_gpu_pack", "GPU found: install the Quality Pack to use it")} · ${name}`,
+    gpu_low_memory: `${t("dev_gpu_low", "GPU memory is too small: CPU mode, full quality")} · ${name}` }[c.reason];
+  $("#deviceText").textContent = text || c.device.toUpperCase();
+  el.classList.toggle("gpu", c.reason === "gpu");
+  el.classList.toggle("warn", c.reason === "gpu_needs_pack" || c.reason === "gpu_low_memory");
+  el.hidden = false;
+}
+
+let estTimer, estSeq = 0;
+function scheduleEstimate() {
+  clearTimeout(estTimer);
+  estTimer = setTimeout(updateEstimate, 400);
+}
+async function updateEstimate() {
+  const el = $("#estimate");
+  const durations = files.map((f) => f.duration).filter((d) => d > 0);
+  if (!durations.length || !settings) { el.hidden = true; return; }
+  const seq = ++estSeq;
+  try {
+    const r = await api("/api/estimate", { method: "POST", body: { durations, settings, preset: "custom" } });
+    if (seq !== estSeq) return;
+    const dev = r.device === "cpu" ? "CPU" : r.device ? "GPU" : "";
+    $("#estimateText").textContent = `${t("est_time", "Estimated time")}: ≈ ${fmtTime(r.seconds)}${dev ? " · " + dev : ""}`;
+    el.hidden = false;
+  } catch { el.hidden = true; } // older engine or the on-device phone engine: no estimate
 }
 
 // Remember which category cards the user collapsed.
@@ -162,6 +239,8 @@ function syncControls() {
   $$("#workflow button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.workflow));
   $$("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.mode));
   $("#modeSec").hidden = settings.workflow === "tools"; // audio tools have no separation quality or stems
+  // Refine layers work on a vocal/instrumental pair; the phone engine does not have them.
+  $("#g-refine").hidden = !["vocals", "speech"].includes(settings.workflow) || !!window.NyxLocal;
   const valid = STEMS[settings.workflow];
   settings.stems = (settings.stems || []).filter((s) => valid.includes(s));
   if (!settings.stems.length) settings.stems = settings.workflow === "tools" ? ["mix"] : valid.slice(0, 2);
@@ -184,6 +263,7 @@ function showVal(el) {
   if (el.type === "range") el.style.setProperty("--p", `${((v - el.min) / (el.max - el.min)) * 100}%`);
   const out = el.parentElement.querySelector("output");
   if (!out) return;
+  if (el.id === "vocal_dry") { out.textContent = v === 0 ? t("vc_natural", "Natural") : `${Math.round(v * 100)}%`; return; }
   out.textContent = el.id === "speed" ? `${v.toFixed(2)}×` : el.id === "bass_db" ? `+${v} dB` : el.id.startsWith("reverb_decay") ? `${v}s` : v === 0 ? t("off", "Off") : Math.round(v * 100) + "%";
 }
 
@@ -231,7 +311,7 @@ async function addFiles(list) {
       const meta = await api("/api/probe", { method: "POST", body: { source: path } });
       files.push({ path, name: f.name, ...meta });
       if (!selected) selected = path;
-    } catch (e) { toast(`${f.name}: ${e.message}`, 5000); }
+    } catch (e) { toast(`${f.name}: ${tErr(e.message)}`, 5000); }
   }
   renderFiles();
 }
@@ -253,6 +333,7 @@ function renderFiles() {
   $("#fileCount").textContent = files.length;
   $("#fileCount").hidden = !files.length;
   $("#filesEmpty").hidden = files.length > 0;
+  scheduleEstimate();
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -280,7 +361,7 @@ function renderJobs() {
   ul.innerHTML = "";
   for (const j of jobs) {
     const li = document.createElement("li");
-    li.className = `job ${j.state}`;
+    li.className = `job ${j.state}${j.paused ? " paused" : ""}`;
     li.draggable = j.state === "queued";
     li.dataset.id = j.id;
     const eta = j.state === "running" && j.eta != null ? ` · ${t("eta", "left")} ${fmtTime(j.eta)}` : "";
@@ -296,9 +377,9 @@ function renderJobs() {
           ${active ? `<button data-a="cancel" aria-label="Cancel">${icon("x")}</button>` : `<button data-a="remove" class="ghost" aria-label="Remove">${icon("trash")}</button>`}
         </span></div>
       <div class="bar"><i style="width:${(j.progress * 100).toFixed(1)}%"></i></div>
-      <div class="st"><span>${t(j.state, j.state)}${j.state === "running" ? " · " + escapeHtml(tMsg(j.message || "")) : ""}</span><span>${Math.round(j.progress * 100)}%${eta}</span></div>
+      <div class="st"><span>${j.paused ? t("paused_job", "Paused") : t(j.state, j.state)}${j.state === "running" && !j.paused ? " · " + escapeHtml(tMsg(j.message || "")) : ""}${j.device && active ? ` <span class="dev">${j.device === "cpu" ? "CPU" : "GPU"}</span>` : ""}</span><span>${Math.round(j.progress * 100)}%${j.paused ? "" : eta}</span></div>
       ${outs ? `<ul class="out">${outs}</ul>` : ""}${notes}
-      ${j.error ? `<div class="err">${escapeHtml(j.error)}</div>` : ""}`;
+      ${j.error ? `<div class="err">${escapeHtml(j.error_code ? `${t("err_" + j.error_code, j.error)} · ${j.name}` : j.error)}</div>` : ""}`;
     li.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => jobAction(j.id, b.dataset.a)));
     if (shell && shell.reveal) li.querySelectorAll("li[data-path]").forEach((x) => (x.onclick = () => shell.reveal(x.dataset.path)));
     li.addEventListener("dragstart", () => li.classList.add("dragging"));
@@ -451,7 +532,7 @@ function bindLogs() {
 // ---------------------------------------------------------------- quality pack
 async function refreshModels() {
   const fresh = await api("/api/info");
-  info = { ...info, ...fresh, hardware: fresh.hardware || info.hardware };
+  info = { ...info, ...fresh, hardware: info.hardware && info.hardware.compute ? info.hardware : fresh.hardware || info.hardware };
   const neural = info.models.filter((m) => m.backend !== "builtin" && m.available).length;
   const qp = $("#qp");
   qp.textContent = neural ? `${neural} ${t("models", "AI models")}` : t("qp_missing", "Quality Pack not installed");
@@ -527,6 +608,7 @@ function bindShell() {
 async function boot() {
   info = await api("/api/info");
   settings = structuredClone(info.defaults);
+  restoreSettings();
   const showHw = (h) => {
     if (!h) return;
     info.hardware = h;
@@ -535,7 +617,8 @@ async function boot() {
     hwEl.classList.toggle("gpu", hw.kind !== "cpu");
   };
   // GPU detection can take a few seconds on a cold start: show the app first, the GPU label when it is known.
-  if (info.hardware) showHw(info.hardware); else api("/api/hardware").then(showHw).catch(() => {});
+  if (info.hardware) showHw(info.hardware);
+  api("/api/hardware").then((h) => { showHw(h); showDevice(h); }).catch(() => {});
   refreshModels();
   $("#lang").innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.name}</option>`).join("");
   $("#lang").value = currentLang();

@@ -32,6 +32,9 @@
     <symbol id="i-ab" viewBox="0 0 24 24"><path d="M3 18l3.5-10L10 18M4.3 14.5h4.4"/><path d="M14 8h3.5a2.5 2.5 0 0 1 0 5H14zM14 13h4a2.5 2.5 0 0 1 0 5h-4z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20L15 9M13 7l4 4"/><path d="M18 3v3M16.5 4.5h3M20 9v2M19 10h2M10 3v2M9 4h2"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   </defs>
 </svg>
 
@@ -76,6 +79,19 @@
         </div>
         <div class="sub-h" data-i18n="outputs">Outputs</div>
         <div id="stems" class="checks"></div>
+        <p id="device" class="device" hidden><svg class="ic"><use href="#i-chip"/></svg><span id="deviceText"></span></p>
+      </div>
+    </details>
+
+    <details class="group" id="g-refine" open>
+      <summary><svg class="ic"><use href="#i-wand"/></svg><span class="g-title" data-i18n="refine_grp">Refine</span><span class="g-sum" id="sumRefine"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+      <div class="g-body">
+        <label class="check"><input type="checkbox" id="refine"><span data-i18n="refine_deep">Deep clean / refine</span></label>
+        <small class="hint" data-i18n="refine_deep_hint">A second model looks for vocal leftovers in the instrumental and removes them only where the voice was. Takes longer.</small>
+        <label class="row slider"><span data-i18n="vocal_char">Vocal character</span><input type="range" id="vocal_dry" min="0" max="1" step="0.05"><output></output></label>
+        <div class="scale"><span data-i18n="vc_natural">Natural</span><span data-i18n="vc_dry">Dry studio</span></div>
+        <label class="row slider"><span data-i18n="texture">Instrumental texture</span><input type="range" id="texture" min="0" max="1" step="0.05"><output></output></label>
+        <small class="hint" data-i18n="texture_hint">Keeps the instrumental's body, tone and width where the vocal was removed.</small>
       </div>
     </details>
 
@@ -141,6 +157,7 @@
       </div>
       <ul id="files" class="files"></ul>
       <p id="filesEmpty" class="empty" data-i18n="files_empty">No files yet</p>
+      <p id="estimate" class="estimate" hidden><svg class="ic"><use href="#i-clock"/></svg><span id="estimateText"></span></p>
     </div>
 
     <div class="card ab" id="ab">

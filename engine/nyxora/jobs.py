@@ -32,12 +32,20 @@ class Job:
     finished: float | None = None
     result: dict | None = None
     error: str | None = None
+    error_code: str | None = None     # missing | unreadable | empty | memory | None (other)
+    estimate: float | None = None     # seconds expected before the job started
+    device: str | None = None         # cuda | mps | cpu
+    paused_s: float = 0.0             # time spent paused while running (not counted in the ETA)
+    paused_at: float | None = None
     cancel: CancelToken = field(default_factory=CancelToken, repr=False)
 
     def to_dict(self) -> dict:
         return {
             "id": self.id, "source": self.source, "name": Path(self.source).name, "state": self.state,
             "progress": round(self.progress, 4), "message": self.message,
+            "paused": self.state == "running" and self.cancel.paused,
+            "estimate": None if self.estimate is None else round(self.estimate, 1), "device": self.device,
+            "error_code": self.error_code,
             "eta": None if self.eta is None else round(self.eta, 1),
             "elapsed": round((self.finished or time.time()) - self.started, 1) if self.started else 0.0,
             "settings": self.settings.to_dict(), "result": self.result, "error": self.error,
@@ -64,6 +72,27 @@ class EtaEstimator:
         if not rate or frac <= 0.01:
             return None
         return max(0.0, (1.0 - frac) / rate)
+
+
+def _estimate(job: Job) -> tuple[float | None, str | None]:
+    """Planned seconds and device for a job, or (None, None) if the file cannot be measured."""
+    try:
+        import soundfile as sf
+
+        from .audio import probe
+        from .estimate import estimate
+
+        try:
+            duration = sf.info(job.source).duration
+        except Exception:
+            duration = float(probe(Path(job.source)).get("duration") or 0)
+        if duration <= 0:
+            return None, None
+        e = estimate(duration, job.settings)
+        return e["seconds"], e["device"]
+    except Exception:
+        log.debug("estimate failed", exc_info=True)
+        return None, None
 
 
 class JobQueue:
@@ -159,15 +188,31 @@ class JobQueue:
         self._emit("list")
 
     def pause(self) -> None:
-        """Pause starting new jobs; the running job finishes (models cannot be frozen mid-pass)."""
-        self._paused = True
+        """Pause the queue: no new job starts, and the running one holds at its next step boundary
+        (between chunks / passes), keeping the work already done."""
+        with self._lock:
+            self._paused = True
+            running = [j for j in self._jobs if j.state == "running"]
+        for j in running:
+            j.cancel.pause()
+            j.paused_at = j.paused_at or time.time()
         self._emit("paused")
+        for j in running:
+            self._emit("updated", j)
 
     def resume(self) -> None:
         with self._wake:
             self._paused = False
+            running = [j for j in self._jobs if j.state == "running"]
+            for j in running:
+                j.cancel.resume()
+                if j.paused_at:
+                    j.paused_s += time.time() - j.paused_at
+                    j.paused_at = None
             self._wake.notify_all()
         self._emit("resumed")
+        for j in running:
+            self._emit("updated", j)
 
     @property
     def paused(self) -> bool:
@@ -209,13 +254,24 @@ class JobQueue:
                 return
             index += 1
             job.started = time.time()
+            job.estimate, job.device = _estimate(job)
+            job.eta = job.estimate
             eta = EtaEstimator()
             last_emit = [0.0]
 
             def progress(frac: float, msg: str = "", job=job) -> None:
                 job.progress = max(job.progress, min(frac, 1.0))
                 job.message = msg or job.message
-                job.eta = eta.update(job.progress)
+                measured = eta.update(job.progress)
+                planned = None if job.estimate is None else max(job.estimate - (time.time() - job.started - job.paused_s), 0.0)
+                if measured is None:
+                    job.eta = planned
+                elif planned is None:
+                    job.eta = measured
+                else:
+                    # Trust the plan at the start, the measured rate as the job advances.
+                    w = min(job.progress / 0.3, 1.0)
+                    job.eta = w * measured + (1 - w) * planned
                 now = time.time()
                 if now - last_emit[0] > 0.2 or frac >= 1.0:
                     last_emit[0] = now
@@ -229,6 +285,13 @@ class JobQueue:
             except Cancelled:
                 job.state, job.message = "cancelled", "cancelled"
                 log.info("job cancelled: %s", Path(job.source).name)
+            except pipeline.JobError as exc:
+                job.state, job.error, job.error_code, job.message = "failed", str(exc), exc.code, "failed"
+                log.warning("job failed: %s: %s", job.source, exc)
+            except MemoryError:
+                job.state, job.error_code, job.message = "failed", "memory", "failed"
+                job.error = "Not enough memory for this file. Close other programs or choose the Fast quality."
+                log.error("job failed (memory): %s", job.source)
             except Exception as exc:
                 job.state, job.error = "failed", f"{type(exc).__name__}: {exc}"
                 job.message = "failed"

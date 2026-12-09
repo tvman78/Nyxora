@@ -10,11 +10,14 @@ no quality caps: every feature is free for everyone, and every output is written
 | Area | What it does |
 | --- | --- |
 | Vocals / Instrumental | Neural separation (BS-RoFormer, MelBand RoFormer, MDX-Net, Demucs v4) with Fast / Balanced / Maximum modes, model ensembles and a residual-vocal cleanup pass |
+| Refine | Optional deep refine (a second model of another architecture removes vocal leftovers from the instrumental, only where the voice was), a Vocal character slider from natural to dry studio, and instrumental texture protection |
 | Speech / Music | Separates dialogue from music and ambience, with de-reverb, noise reduction and pause shortening for podcasts |
 | Multi-stem | Vocals, drums, bass, guitar, piano and other (Demucs 6-stem) |
 | Audio tools | Bass boost, slowed / sped-up (tape style or pitch-preserving), convolution reverb, noise reduction, silence trimming, peak/LUFS normalization, format conversion |
 | A/B preview | Render a chosen time range and switch between original and every stem instantly, in sync (keys 1, 2, 3...) |
-| Batch queue | Drag and drop, reorder, cancel single jobs, pause and resume, progress with ETA |
+| Batch queue | Drag and drop, reorder, cancel single jobs, pause and resume (a running job holds within a fraction of a second), estimated time before you start, progress with ETA |
+| GPU / CPU | Uses the GPU when it is usable and runs on the CPU at full quality otherwise; if the GPU runs out of memory, the file is finished on the CPU automatically. Loaded models are reused between jobs |
+| Settings memory | The last settings are restored at the next start |
 | Naming templates | `{name}`, `{stem}`, `{mode}`, `{preset}`, `{workflow}`, `{format}`, `{sr}`, `{bits}`, `{date}`, `{time}`, `{index}` |
 | Presets | Clean Vocals, Pure Instrumental, Podcast Speech Clarity, Quick Preview, All Stems, Slowed + Reverb, Bass Boost, Speed Up |
 | Logs | Copy or save a full diagnostic report in one click |
@@ -29,6 +32,8 @@ no quality caps: every feature is free for everyone, and every output is written
 - Empty stems are detected and not written; existing files are never overwritten.
 - Long files are processed in overlapping chunks, so GPU/RAM use stays bounded.
 - Temporary files are removed on success, cancel and error.
+- Missing, damaged or empty files get a clear message instead of a crash.
+- The refine layers keep vocals + instrumental equal to the original mix (phase and time aligned); they were measured against reference stems so that they never lower separation quality.
 
 ## Platforms
 

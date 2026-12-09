@@ -17,6 +17,9 @@ class PostProcess:
     dereverb: bool = False            # neural de-reverb / de-echo (Quality Pack)
     denoise: float = 0.0              # 0 = off, 0..1 spectral noise reduction strength
     residual_cleanup: bool = False    # second pass that removes vocal leftovers from the instrumental
+    refine: bool = False              # deep refine: gated second pass + mixture-consistent re-masking
+    vocal_dry: float = 0.0            # vocal character: 0 = natural (as separated) .. 1 = dry studio
+    texture: float = 0.0              # instrumental texture protection: 0 = off .. 1 = full
     trim_silence: bool = False
     remove_silence: bool = False
     bass_db: float = 0.0              # bass boost amount
@@ -65,6 +68,9 @@ class JobSettings:
         s.post.denoise = min(max(float(s.post.denoise), 0.0), 1.0)
         s.post.reverb_mix = min(max(float(s.post.reverb_mix), 0.0), 1.0)
         s.post.bass_db = min(max(float(s.post.bass_db), -12.0), 18.0)
+        s.post.vocal_dry = min(max(float(s.post.vocal_dry), 0.0), 1.0)
+        s.post.texture = min(max(float(s.post.texture), 0.0), 1.0)
+        s.post.refine = bool(s.post.refine)
         if s.post.ceiling_db is not None:
             s.post.ceiling_db = min(float(s.post.ceiling_db), -0.1)
         return s
