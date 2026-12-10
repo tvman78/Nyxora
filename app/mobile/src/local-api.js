@@ -8,6 +8,8 @@ import { sniff } from "./codecs.js";
 import { MDX_MODELS } from "./mdx.js";
 import * as P from "./pipeline.js";
 
+// Older Android System WebViews (before Chrome 98) have no structuredClone; all settings here are plain JSON.
+if (typeof globalThis.structuredClone !== "function") globalThis.structuredClone = (o) => JSON.parse(JSON.stringify(o));
 const VERSION = __NYX_VERSION__; // replaced at build time
 const native = Capacitor.isNativePlatform();
 // The native engine plugin (Android; iOS once its onnxruntime package can be built). Without it, phones run the

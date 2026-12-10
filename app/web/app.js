@@ -59,6 +59,8 @@ function tNote(n) {
   if (n.startsWith("Deep refine needs")) return t("note_refine_qp");
   if ((m = n.match(/^Deep refine: second look by (\S+?),/))) return `${t("note_refine")} (${m[1]})`;
   if (n.startsWith("Instrumental texture protection")) return t("note_texture");
+  if (n.startsWith("Multi-stem separation (drums")) return t("note_mobile_stems");
+  if (n.startsWith("De-reverb is available in the desktop app")) return t("note_mobile_dereverb");
   if ((m = n.match(/^Vocal character: (\d+)%/))) return `${t("vocal_char")}: ${m[1]}% ${t("vc_dry")}`;
   return n;
 }
@@ -87,37 +89,82 @@ function applyLang() {
 }
 
 // ---------------------------------------------------------------- settings UI
-const PRESET_ICONS = {
-  "clean-vocals": "mic", "pure-instrumental": "note", "podcast-clarity": "chat", "quick-preview": "bolt",
-  "all-stems": "layers", "slowed-reverb": "moon", "bass-boost": "speaker", nightcore: "forward",
-};
 const icon = (name) => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-function renderPresets() {
-  const box = $("#presets");
+// structuredClone is missing in older Android WebViews; settings are plain JSON anyway.
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// Step 1 is one list of tasks in plain words. A task is a preset (or a bare workflow), so presets, workflows and
+// everything the engine does stay exactly as before; the list only decides what the user sees first.
+const TASKS = [
+  { id: "split", icon: "mic", workflow: "vocals", stems: ["vocals", "instrumental"] },
+  { id: "karaoke", icon: "note", preset: "pure-instrumental" },
+  { id: "vocal", icon: "spark", preset: "clean-vocals" },
+  { id: "speech", icon: "chat", preset: "podcast-clarity" },
+  { id: "stems", icon: "layers", preset: "all-stems", desktop: true },
+  { id: "slowed", icon: "moon", preset: "slowed-reverb" },
+  { id: "bass", icon: "speaker", preset: "bass-boost" },
+  { id: "fast", icon: "forward", preset: "nightcore" },
+  { id: "effects", icon: "sliders", workflow: "tools", stems: ["mix"] },
+];
+const TASK_EN = {
+  split: ["Split vocals and music", "Two files: the voice and the instrumental"],
+  karaoke: ["Instrumental only (karaoke)", "Removes the voice, keeps the music"],
+  vocal: ["Clean vocals only", "Just the voice, cleaned up"],
+  speech: ["Clear up speech", "Podcasts and videos: voice forward, music and noise down"],
+  stems: ["Every instrument", "Vocals, drums, bass, guitar, piano and the rest as separate files"],
+  slowed: ["Slowed + reverb", "Slower, with a spacious echo"],
+  bass: ["Bass boost", "Stronger low end"],
+  fast: ["Speed up", "Faster and higher (nightcore)"],
+  effects: ["Effects only", "Pick your own effects in Advanced settings"],
+};
+const taskAvailable = (tk) => !(tk.desktop && window.NyxLocal) && (!tk.preset || info.presets[tk.preset]);
+// Which task matches the current settings: the preset if one is applied, otherwise the workflow.
+function currentTask() {
+  const byPreset = TASKS.find((tk) => tk.preset && tk.preset === presetName);
+  if (byPreset) return byPreset;
+  return { vocals: TASKS[0], speech: TASKS[3], stems: TASKS[4], tools: TASKS[8] }[settings.workflow] || TASKS[0];
+}
+
+function renderTasks() {
+  const box = $("#tasks");
   box.innerHTML = "";
-  for (const [id, p] of Object.entries(info.presets)) {
+  const cur = currentTask();
+  for (const tk of TASKS.filter(taskAvailable)) {
     const b = document.createElement("button");
-    const label = t("preset_" + id, p.label);
-    b.innerHTML = `${icon(PRESET_ICONS[id] || "spark")}<span></span>`;
-    b.querySelector("span").textContent = label;
-    b.title = label;
-    b.classList.toggle("on", id === presetName);
-    b.onclick = () => applyPreset(id);
+    const on = tk === cur;
+    b.className = "task" + (on ? " on" : "");
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(on));
+    b.dataset.task = tk.id;
+    b.innerHTML = `<span class="task-ic">${icon(tk.icon)}</span><span class="task-txt"><b></b><small></small></span><span class="task-dot"></span>`;
+    b.querySelector("b").textContent = t("task_" + tk.id, TASK_EN[tk.id][0]);
+    b.querySelector("small").textContent = t("taskd_" + tk.id, TASK_EN[tk.id][1]);
+    b.onclick = () => applyTask(tk);
     box.appendChild(b);
   }
   updateSummaries();
+}
+const renderPresets = renderTasks; // older call sites
+
+function applyTask(tk) {
+  if (tk.preset) return applyPreset(tk.preset);
+  const base = clone(info.defaults);
+  settings = { ...base, workflow: tk.workflow, stems: tk.stems.slice(), mode: settings.mode, output_dir: settings.output_dir,
+    naming: settings.naming, export: settings.export, preset: "custom" };
+  presetName = "custom";
+  if (tk.workflow === "tools") { $("#g-advanced").open = true; $("#g-effects").open = true; } // effects are the point here
+  syncControls();
+  renderTasks();
 }
 
 // One-line summary of each category, shown in its header (useful when the card is collapsed).
 function updateSummaries() {
   if (!settings || !info) return;
   const set = (id, text, on = false) => { const el = $("#" + id); el.textContent = text; el.classList.toggle("on", on); };
-  const custom = presetName === "custom" || !info.presets[presetName];
-  set("sumPreset", custom ? t("custom", "Custom") : t("preset_" + presetName, info.presets[presetName].label), !custom);
-  set("sumWorkflow", $(`#workflow button[data-v="${settings.workflow}"] span`)?.textContent || "");
-  set("sumMode", $(`#mode button[data-v="${settings.mode}"]`)?.textContent || "");
+  $("#modeHint").textContent = t("mh_" + settings.mode, "");
   const p = settings.post;
+  set("sumOutputs", settings.workflow === "tools" ? "" : settings.stems.map(ts).join(" + "));
   const active = [p.bass_db > 0, Math.abs(p.speed - 1) > 1e-6, p.reverb_mix > 0, p.denoise > 0, p.dereverb, p.residual_cleanup,
     p.trim_silence, p.remove_silence, p.normalize !== "off"].filter(Boolean).length;
   set("sumFx", active ? `${active} ${t("fx_active", "active")}` : t("off", "Off"), active > 0);
@@ -125,6 +172,10 @@ function updateSummaries() {
   set("sumExport", `${String(settings.export.format).toUpperCase()}${bits}`);
   const refineOn = [p.refine, p.vocal_dry > 0, p.texture > 0].filter(Boolean).length;
   set("sumRefine", refineOn ? `${refineOn} ${t("fx_active", "active")}` : t("off", "Off"), refineOn > 0);
+  // The advanced card says whether anything in it differs from what the task set.
+  const changed = presetName === "custom" && !!currentTask().preset;
+  const n = active + ($("#g-refine").hidden ? 0 : refineOn);
+  set("sumAdv", changed ? t("adv_changed", "Changed") : n ? `${n} ${t("fx_active", "active")}` : "", changed || n > 0);
   saveSettings();
   scheduleEstimate();
 }
@@ -142,7 +193,7 @@ function restoreSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem("nyx-settings") || "null");
     if (!saved || !saved.settings) return;
-    const d = structuredClone(info.defaults), s = saved.settings;
+    const d = clone(info.defaults), s = saved.settings;
     // Merge into the current defaults: fields added in newer versions keep their default value.
     const pick = (base, src) => Object.fromEntries(Object.keys(base).map((k) => [k, src && k in src && typeof src[k] === typeof base[k] ? src[k] : base[k]]));
     settings = { ...pick(d, s), post: pick(d.post, s.post), export: pick(d.export, s.export),
@@ -150,8 +201,9 @@ function restoreSettings() {
     if (!info.workflows.includes(settings.workflow)) settings.workflow = d.workflow;
     if (!info.modes.includes(settings.mode)) settings.mode = d.mode;
     if (!info.formats.includes(settings.export.format)) settings.export.format = d.export.format;
-    presetName = saved.preset in info.presets ? saved.preset : "custom";
-  } catch { settings = structuredClone(info.defaults); }
+    if (window.NyxLocal && settings.workflow === "stems") settings.workflow = "vocals"; // phones: two stems only
+    presetName = saved.preset in info.presets && !(window.NyxLocal && saved.preset === "all-stems") ? saved.preset : "custom";
+  } catch { settings = clone(info.defaults); }
 }
 
 // ---------------------------------------------------------------- compute device + time estimate
@@ -190,7 +242,7 @@ async function updateEstimate() {
 // Remember which category cards the user collapsed.
 function bindGroups() {
   const saved = JSON.parse(localStorage.getItem("nyx-groups") || "{}");
-  $$(".settings details.group").forEach((d) => {
+  $$(".settings details.group[id]").forEach((d) => {
     if (d.id in saved) d.open = saved[d.id];
     d.addEventListener("toggle", () => {
       const s = JSON.parse(localStorage.getItem("nyx-groups") || "{}");
@@ -207,8 +259,8 @@ function bindGroups() {
 
 function applyPreset(id) {
   presetName = id;
-  const p = structuredClone(info.presets[id].settings);
-  const base = structuredClone(info.defaults);
+  const p = clone(info.presets[id].settings);
+  const base = clone(info.defaults);
   settings = { ...base, ...p, post: { ...base.post, ...(p.post || {}) }, export: { ...base.export, ...(p.export || {}) }, output_dir: settings.output_dir, naming: settings.naming, preset: id };
   syncControls();
   renderPresets();
@@ -227,8 +279,10 @@ function renderStems() {
     const l = document.createElement("label");
     l.className = "check";
     l.innerHTML = `<input type="checkbox" ${settings.stems.includes(s) ? "checked" : ""}><span>${ts(s)}</span>`;
+    l.classList.toggle("on", settings.stems.includes(s)); // a class, not :has(), so older Android WebViews show it too
     l.querySelector("input").onchange = (e) => {
       settings.stems = e.target.checked ? [...new Set([...settings.stems, s])] : settings.stems.filter((x) => x !== s);
+      l.classList.toggle("on", e.target.checked);
       markCustom();
     };
     box.appendChild(l);
@@ -236,9 +290,11 @@ function renderStems() {
 }
 
 function syncControls() {
-  $$("#workflow button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.workflow));
   $$("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.mode));
   $("#modeSec").hidden = settings.workflow === "tools"; // audio tools have no separation quality or stems
+  $("#g-outputs").hidden = settings.workflow === "tools";
+  // Phones: no neural de-reverb, so the switch is not offered there.
+  $("#dereverb").closest("label").hidden = !!window.NyxLocal;
   // Refine layers work on a vocal/instrumental pair; the phone engine does not have them.
   $("#g-refine").hidden = !["vocals", "speech"].includes(settings.workflow) || !!window.NyxLocal;
   const valid = STEMS[settings.workflow];
@@ -278,7 +334,6 @@ function updateNaming() {
 }
 
 function bindControls() {
-  $$("#workflow button").forEach((b) => (b.onclick = () => { settings.workflow = b.dataset.v; markCustom(); syncControls(); }));
   $$("#mode button").forEach((b) => (b.onclick = () => { settings.mode = b.dataset.v; markCustom(); syncControls(); }));
   for (const k of POST_NUM) $("#" + k).oninput = (e) => { settings.post[k] = parseFloat(e.target.value); showVal(e.target); markCustom(); };
   for (const k of POST_BOOL) $("#" + k).onchange = (e) => { settings.post[k] = e.target.checked; markCustom(); };
@@ -333,6 +388,7 @@ function renderFiles() {
   $("#fileCount").textContent = files.length;
   $("#fileCount").hidden = !files.length;
   $("#filesEmpty").hidden = files.length > 0;
+  document.body.classList.toggle("has-files", files.length > 0); // phones: pins "Add to queue" to the bottom
   scheduleEstimate();
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -607,7 +663,7 @@ function bindShell() {
 // ---------------------------------------------------------------- boot
 async function boot() {
   info = await api("/api/info");
-  settings = structuredClone(info.defaults);
+  settings = clone(info.defaults);
   restoreSettings();
   const showHw = (h) => {
     if (!h) return;

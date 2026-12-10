@@ -8,8 +8,10 @@
   --grad: linear-gradient(135deg, #4cc3ff, #7b5cff);
   --tint: linear-gradient(135deg, rgba(76, 195, 255, .14), rgba(123, 92, 255, .14));
   --ring: 0 0 0 3px rgba(76, 195, 255, .18);
-  --r: 10px; --r-lg: 14px;
-  --ease: .16s ease;
+  --r: 12px; --r-lg: 18px;
+  --ease: .18s cubic-bezier(.2, .7, .3, 1);
+  --surface: linear-gradient(180deg, rgba(255, 255, 255, .025), rgba(255, 255, 255, 0) 120px);
+  --lift: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 8px 24px rgba(0, 0, 0, .28);
   font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   color-scheme: dark;
 }
@@ -119,31 +121,43 @@ button.badge { cursor: pointer; }
 .sub:first-child .sub-h { margin-top: 4px; }
 .sub + .sub { margin-top: 4px; }
 
-/* presets: two-column cards */
-.preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.preset-grid button {
-  display: flex; align-items: center; gap: 9px; text-align: start; padding: 9px 10px; font-size: 13px; line-height: 1.25;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--text2); min-height: 44px;
+/* steps 1 and 2: always open, numbered */
+.group.step { padding: 12px 12px 14px; }
+.step-h { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text); letter-spacing: 0; text-transform: none; }
+.step-n {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 99px;
+  font-size: 12px; font-weight: 700; color: #fff; background: var(--grad);
 }
-.preset-grid button .ic { width: 16px; height: 16px; color: var(--muted); transition: color var(--ease); }
-.preset-grid button:hover { color: var(--text); border-color: var(--line2); background: var(--panel3); }
-.preset-grid button.on {
-  color: #fff; border-color: transparent;
-  background: linear-gradient(var(--panel3), var(--panel3)) padding-box, var(--grad) border-box; border: 1px solid transparent;
-  box-shadow: 0 0 0 3px rgba(91, 120, 255, .12);
-}
-.preset-grid button.on .ic { color: var(--blue); }
 
-/* workflow: 2x2 tiles */
-.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.tiles button {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 11px 12px; text-align: start; font-size: 13px; line-height: 1.25;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--text2); min-height: 72px;
+/* step 1: one list of tasks, each with a line saying what it does */
+.task-list { display: flex; flex-direction: column; gap: 6px; }
+.task {
+  display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 11px; text-align: start; line-height: 1.3;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--text2); min-height: 52px;
 }
-.tiles button .ic { color: var(--muted); }
-.tiles button:hover { color: var(--text); background: var(--panel3); border-color: var(--line2); }
-.tiles button.on { background: var(--tint); border-color: rgba(76, 195, 255, .55); color: #e6f6ff; }
-.tiles button.on .ic { color: var(--blue); }
+.task:hover { background: var(--panel3); border-color: var(--line2); color: var(--text); }
+.task-ic { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 9px; background: var(--panel3); }
+.task-ic .ic { width: 17px; height: 17px; color: var(--muted); }
+.task-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.task-txt b { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.task-txt small { font-size: 11.5px; color: var(--muted); }
+.task-dot { width: 18px; height: 18px; flex: none; border-radius: 99px; border: 2px solid var(--line2); }
+.task.on { background: var(--tint); border-color: rgba(76, 195, 255, .55); }
+.task.on .task-ic { background: rgba(76, 195, 255, .16); }
+.task.on .task-ic .ic { color: var(--blue); }
+.task.on .task-txt small { color: var(--text2); }
+.task.on .task-dot { border-color: var(--blue); background: radial-gradient(circle, var(--blue) 0 4px, transparent 5px); }
+
+/* step 2 hint under the quality buttons */
+.mode-hint { margin: 8px 2px 0; font-size: 12px; color: var(--text2); line-height: 1.4; }
+.mode-hint:empty { display: none; }
+
+/* advanced: one closed card holding the detailed categories */
+.adv-root > summary .g-title { text-transform: none; letter-spacing: 0; font-size: 13.5px; }
+.adv-body { display: flex; flex-direction: column; gap: 8px; padding-top: 0; }
+.adv-hint { margin: 0 2px 2px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.group.adv { background: var(--panel); }
+.group.adv > summary { padding: 10px 11px; }
 
 /* quality: segmented control */
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
@@ -161,7 +175,7 @@ button.badge { cursor: pointer; }
 .checks label.check input[type=checkbox]::after { width: 8px; height: 5px; top: 3px; inset-inline-start: 2.5px; border-radius: 0; background: none; border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(-45deg) scale(0); }
 .checks label.check input[type=checkbox]:checked::after,
 [dir=rtl] .checks label.check input[type=checkbox]:checked::after { transform: rotate(-45deg) scale(1); background: none; }
-.checks label.check:has(input:checked) { background: var(--tint); border-color: rgba(76, 195, 255, .45); color: #e6f6ff; }
+.checks label.check.on { background: var(--tint); border-color: rgba(76, 195, 255, .45); color: #e6f6ff; }
 
 /* refine card, device line, estimate */
 .hint { display: block; margin: -2px 0 10px; padding-inline-start: 42px; line-height: 1.45; font-size: 11.5px; }
@@ -285,6 +299,33 @@ dialog pre { background: #06070a; border: 1px solid var(--line); border-radius: 
 .toast.show { transform: translateX(-50%); }
 .update { position: fixed; right: 18px; bottom: 18px; display: flex; gap: 12px; align-items: center; background: var(--panel3); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); z-index: 9; }
 
+/* ---------- modern pass: softer surfaces, calmer headings, tactile controls (static, no animated backgrounds) ---------- */
+.top { position: sticky; top: 0; z-index: 8; background: rgba(9, 10, 15, .72); -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%); }
+.panel, .card { background: var(--surface), var(--panel); box-shadow: var(--lift); border-color: rgba(255, 255, 255, .07); }
+.group { background: var(--surface), var(--panel2); border-radius: 16px; }
+.group.adv { border-radius: 14px; }
+.g-title, h3 { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.sub-h { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--text2); }
+.settings { gap: 12px; }
+button { border-radius: 10px; }
+button.primary { border-radius: 99px; padding: 9px 20px; box-shadow: 0 6px 20px rgba(91, 120, 255, .28), 0 1px 0 rgba(255, 255, 255, .18) inset; }
+button.primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+button.primary:active, .task:active { transform: translateY(0) scale(.99); }
+.badge { background: rgba(255, 255, 255, .04); }
+.seg { border-radius: 99px; padding: 4px; background: rgba(0, 0, 0, .25); }
+.seg button { border-radius: 99px; }
+.seg button.on { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 4px 14px rgba(91, 120, 255, .3); }
+.task { border-radius: 14px; transition: background var(--ease), border-color var(--ease), transform var(--ease), box-shadow var(--ease); }
+.task:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+.task.on { box-shadow: 0 0 0 1px rgba(76, 195, 255, .25), 0 8px 24px rgba(40, 80, 200, .18); }
+.task-ic { border-radius: 11px; }
+.task.on .task-ic { background: var(--grad); }
+.task.on .task-ic .ic { color: #fff; }
+select, input[type=number], input:not([type]) { border-radius: 10px; background: rgba(0, 0, 0, .22); }
+.empty { border-radius: 14px; }
+.toast, .update, dialog { border-radius: 16px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } .task:hover, button.primary:hover { transform: none; } }
+
 /* ---------- smaller windows ---------- */
 @media (max-width: 1250px) {
   .layout { grid-template-columns: 320px minmax(0, 1fr) 320px; }
@@ -299,7 +340,18 @@ dialog pre { background: #06070a; border: 1px solid var(--line); border-radius: 
   .top { flex-wrap: wrap; gap: 8px; height: auto; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
   .top-right { flex-wrap: wrap; gap: 6px; }
   .layout { padding: 10px; gap: 10px; }
-  .center { order: 1; } .settings { order: 2; } .queue { order: 3; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* Top to bottom in the order you use it: file, what to do, quality, preview, queue. */
+  .center { display: contents; }
+  .files-card { order: 1; } .settings { order: 2; } .card.ab { order: 3; } .queue { order: 4; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* Once a file is added, the main action stays at the bottom of the screen. */
+  .has-files #btnQueue {
+    position: fixed; z-index: 7; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+    min-height: 50px; font-size: 15px; box-shadow: 0 10px 30px rgba(0, 0, 0, .55), 0 6px 20px rgba(91, 120, 255, .35);
+  }
+  .has-files .layout { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .has-files .update, .has-files .toast.show { bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .top-right { width: 100%; }
+  .top-right #lang { flex: 1; min-width: 0; }
   .panel { overflow: visible; }
   .card { padding: 14px; }
   button { min-height: 38px; }

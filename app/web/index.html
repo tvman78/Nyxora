@@ -52,38 +52,33 @@
 <main class="layout">
   <!-- Settings: collapsible category cards. Every control keeps its id, app.js binds to these. -->
   <aside class="panel settings">
-    <details class="group" id="g-presets" open>
-      <summary><svg class="ic"><use href="#i-spark"/></svg><span class="g-title" data-i18n="presets">Presets</span><span class="g-sum" id="sumPreset"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
-      <div class="g-body"><div id="presets" class="preset-grid"></div></div>
-    </details>
+    <section class="group step" id="g-task">
+      <h2 class="step-h"><span class="step-n">1</span><span data-i18n="task_q">What do you want to do?</span></h2>
+      <div id="tasks" class="task-list" role="radiogroup"></div>
+    </section>
 
-    <details class="group" id="g-workflow" open>
-      <summary><svg class="ic"><use href="#i-flow"/></svg><span class="g-title" data-i18n="workflow">Workflow</span><span class="g-sum" id="sumWorkflow"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
-      <div class="g-body">
-        <div class="tiles" id="workflow">
-          <button data-v="vocals"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="wf_vocals">Vocals / Instrumental</span></button>
-          <button data-v="speech"><svg class="ic"><use href="#i-chat"/></svg><span data-i18n="wf_speech">Speech / Music</span></button>
-          <button data-v="stems"><svg class="ic"><use href="#i-layers"/></svg><span data-i18n="wf_stems">Multi-stem</span></button>
-          <button data-v="tools"><svg class="ic"><use href="#i-sliders"/></svg><span data-i18n="wf_tools">Audio tools</span></button>
-        </div>
+    <section class="group step" id="modeSec">
+      <h2 class="step-h"><span class="step-n">2</span><span data-i18n="quality">Quality</span></h2>
+      <div class="seg" id="mode">
+        <button data-v="fast" data-i18n="m_fast">Fast</button>
+        <button data-v="balanced" data-i18n="m_balanced">Balanced</button>
+        <button data-v="max" data-i18n="m_max">Maximum</button>
       </div>
+      <p class="mode-hint" id="modeHint"></p>
+      <p id="device" class="device" hidden><svg class="ic"><use href="#i-chip"/></svg><span id="deviceText"></span></p>
+    </section>
+
+    <details class="group adv-root" id="g-advanced">
+      <summary><svg class="ic"><use href="#i-sliders"/></svg><span class="g-title" data-i18n="adv">Advanced settings</span><span class="g-sum" id="sumAdv"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+      <div class="g-body adv-body">
+      <p class="adv-hint" data-i18n="adv_hint">Optional. The task you chose already sets everything; change these only if you want to.</p>
+
+    <details class="group adv" id="g-outputs" open>
+      <summary><svg class="ic"><use href="#i-wave"/></svg><span class="g-title" data-i18n="outputs">Outputs</span><span class="g-sum" id="sumOutputs"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+      <div class="g-body"><div id="stems" class="checks"></div></div>
     </details>
 
-    <details class="group" id="modeSec" open>
-      <summary><svg class="ic"><use href="#i-gauge"/></svg><span class="g-title" data-i18n="quality">Quality</span><span class="g-sum" id="sumMode"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
-      <div class="g-body">
-        <div class="seg" id="mode">
-          <button data-v="fast" data-i18n="m_fast">Fast</button>
-          <button data-v="balanced" data-i18n="m_balanced">Balanced</button>
-          <button data-v="max" data-i18n="m_max">Maximum</button>
-        </div>
-        <div class="sub-h" data-i18n="outputs">Outputs</div>
-        <div id="stems" class="checks"></div>
-        <p id="device" class="device" hidden><svg class="ic"><use href="#i-chip"/></svg><span id="deviceText"></span></p>
-      </div>
-    </details>
-
-    <details class="group" id="g-refine" open>
+    <details class="group adv" id="g-refine">
       <summary><svg class="ic"><use href="#i-wand"/></svg><span class="g-title" data-i18n="refine_grp">Refine</span><span class="g-sum" id="sumRefine"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
       <div class="g-body">
         <label class="check"><input type="checkbox" id="refine"><span data-i18n="refine_deep">Deep clean / refine</span></label>
@@ -95,7 +90,7 @@
       </div>
     </details>
 
-    <details class="group" id="g-effects" open>
+    <details class="group adv" id="g-effects">
       <summary><svg class="ic"><use href="#i-sliders"/></svg><span class="g-title" data-i18n="effects">Effects &amp; cleanup</span><span class="g-sum" id="sumFx"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
       <div class="g-body">
         <div class="sub">
@@ -126,7 +121,7 @@
       </div>
     </details>
 
-    <details class="group" id="g-export" open>
+    <details class="group adv" id="g-export">
       <summary><svg class="ic"><use href="#i-export"/></svg><span class="g-title" data-i18n="export">Export</span><span class="g-sum" id="sumExport"></span><svg class="chev"><use href="#i-chev"/></svg></summary>
       <div class="g-body">
         <label class="row"><span data-i18n="format">Format</span><select id="format"></select></label>
@@ -137,6 +132,8 @@
         <label class="col"><span data-i18n="naming">File name template</span><input id="naming" spellcheck="false"><small id="namingEx"></small></label>
         <label class="col"><span data-i18n="outdir">Output folder</span><span class="pick"><input id="output_dir" spellcheck="false"><button id="pickDir" class="ghost" hidden>…</button></span></label>
         <label class="check"><input type="checkbox" id="skip_empty"><span data-i18n="skip_empty">Don't write empty stems</span></label>
+      </div>
+    </details>
       </div>
     </details>
   </aside>
