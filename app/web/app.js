@@ -9,7 +9,9 @@ const STEMS = {
   speech: ["speech", "background"],
   stems: ["vocals", "drums", "bass", "guitar", "piano", "other", "instrumental"],
   tools: ["mix"],
+  restore: ["restored"],
 };
+const VIDEO_EXT = /\.(mp4|mkv|mov|avi|webm|m4v|wmv|flv|mpg|mpeg|ts|3gp)$/i;
 const POST_NUM = ["bass_db", "speed", "reverb_mix", "reverb_decay", "denoise", "normalize_target", "vocal_dry", "texture"];
 const POST_BOOL = ["keep_pitch", "dereverb", "residual_cleanup", "trim_silence", "remove_silence", "refine"];
 
@@ -31,7 +33,10 @@ const media = (url) => (url.startsWith("blob:") ? url : `${url}${url.includes("?
 
 // Engine error texts that the UI has translations for.
 const ERR_TEXT = { "The file could not be read": "err_unreadable", "The file contains no audio": "err_empty",
-  "The file no longer exists": "err_missing", "Not enough memory": "err_memory" };
+  "The file no longer exists": "err_missing", "Not enough memory": "err_memory",
+  "FFmpeg (the video engine) was not found": "err_ffmpeg_missing", "FFmpeg (the video engine) is damaged": "err_ffmpeg_broken",
+  "This file has no picture": "err_novideo", "The video could not be decoded": "err_decode", "The video could not be written": "err_encode",
+  "The video contains no frames": "err_decode" };
 function tErr(msg) {
   const hit = Object.keys(ERR_TEXT).find((k) => String(msg).startsWith(k));
   return hit ? t(ERR_TEXT[hit], msg) : msg;
@@ -63,10 +68,31 @@ function tNote(n) {
   if (n.startsWith("Multi-stem separation (drums")) return t("note_mobile_stems");
   if (n.startsWith("De-reverb is available in the desktop app")) return t("note_mobile_dereverb");
   if ((m = n.match(/^Vocal character: (\d+)%/))) return `${t("vocal_char")}: ${m[1]}% ${t("vc_dry")}`;
+  // Restore & HD
+  if ((m = n.match(/^Restore: (\d+) clipped spots/))) return t("rn_clipped").replace("{n}", m[1]);
+  if ((m = n.match(/^Restore: (\d+) clicks removed/))) return t("rn_clicks").replace("{n}", m[1]);
+  if ((m = n.match(/^Restore: mains hum removed \((\d+) Hz\)/))) return t("rn_hum").replace("{n}", m[1]);
+  if ((m = n.match(/^Restore: background noise lowered by (\d+) dB/))) return t("rn_noise").replace("{n}", m[1]);
+  if (n.startsWith("Restore: room echo reduced")) return t("rn_room");
+  if ((m = n.match(/^Restore: muffled sound opened up \(\+([\d.]+) dB/))) return t("rn_bright").replace("{n}", m[1]);
+  if ((m = n.match(/^Restore: missing highs rebuilt above ([\d.]+) kHz/))) return t("rn_air").replace("{n}", m[1]);
+  if (n.startsWith("Restore: no damage found")) return t("rn_none");
+  if (n.startsWith("Restore: Quality Pack models used")) return t("rn_neural");
+  if ((m = n.match(/^Video: (\d+x\d+) -> (\d+x\d+)( \(AI\))?/))) return `${t("rn_video")}: ${m[1]} → ${m[2]}${m[3] ? " · " + t("rn_ai") : ""}`;
+  if (n.startsWith("Video: already")) return t("rn_already_hd");
+  if (n.startsWith("Video: this video has no sound")) return t("rn_no_sound");
+  if (n.startsWith("Video: this picture format cannot go into MP4")) return t("rn_mkv");
+  if (n.startsWith("Video: AI upscaling needs the Quality Pack")) return t("rn_ai_pack");
+  if (n.startsWith("Video: AI upscaling needs a graphics card")) return t("rn_ai_gpu");
+  if (n.startsWith("Video: the graphics card ran out of memory")) return t("rn_ai_oom");
+  if (n.startsWith("Video: the AI upscaling model could not") || n.startsWith("Video: AI upscaling could not start")) return t("rn_ai_failed");
   return n;
 }
 function tMsg(msg) {
   let m;
+  if ((m = msg.match(/^video (\d+)\/(\d+)$/))) return `${t("msg_video", "Picture")} (${m[1]}/${m[2]})`;
+  if (msg.startsWith("restoring")) return t("msg_restoring", "Repairing the sound") + "…";
+  if (msg === "saving video" || msg === "video done") return t("msg_saving_video", "Writing the video") + "…";
   if (msg.startsWith("loading")) return t("msg_loading") + "…";
   if (msg === "separating" || msg.startsWith("chunk")) return t("msg_separating") + (msg.startsWith("chunk") ? ` (${msg.slice(6)})` : "…");
   if (msg === "separation finished") return t("msg_finished");
@@ -102,6 +128,7 @@ const TASKS = [
   { id: "karaoke", icon: "note", preset: "pure-instrumental" },
   { id: "vocal", icon: "spark", preset: "clean-vocals" },
   { id: "speech", icon: "chat", preset: "podcast-clarity" },
+  { id: "restore", icon: "hd", workflow: "restore", stems: ["restored"], desktop: true },
   { id: "stems", icon: "layers", preset: "all-stems", desktop: true },
   { id: "slowed", icon: "moon", preset: "slowed-reverb" },
   { id: "bass", icon: "speaker", preset: "bass-boost" },
@@ -113,18 +140,21 @@ const TASK_EN = {
   karaoke: ["Instrumental only (karaoke)", "Removes the voice, keeps the music"],
   vocal: ["Clean vocals only", "Just the voice, cleaned up"],
   speech: ["Clear up speech", "Podcasts and videos: voice forward, music and noise down"],
+  restore: ["Restore & HD upscale", "Repairs damaged sound and turns low-resolution videos into HD"],
   stems: ["Every instrument", "Vocals, drums, bass, guitar, piano and the rest as separate files"],
   slowed: ["Slowed + reverb", "Slower, with a spacious echo"],
   bass: ["Bass boost", "Stronger low end"],
   fast: ["Speed up", "Faster and higher (nightcore)"],
   effects: ["Effects only", "Pick your own effects in Advanced settings"],
 };
-const taskAvailable = (tk) => !(tk.desktop && window.NyxLocal) && (!tk.preset || info.presets[tk.preset]);
+const taskAvailable = (tk) => !(tk.desktop && window.NyxLocal) && (!tk.preset || info.presets[tk.preset])
+  && (!tk.workflow || info.workflows.includes(tk.workflow));
 // Which task matches the current settings: the preset if one is applied, otherwise the workflow.
 function currentTask() {
   const byPreset = TASKS.find((tk) => tk.preset && tk.preset === presetName);
   if (byPreset) return byPreset;
-  return { vocals: TASKS[0], speech: TASKS[3], stems: TASKS[4], tools: TASKS[8] }[settings.workflow] || TASKS[0];
+  const id = { vocals: "split", speech: "speech", stems: "stems", tools: "effects", restore: "restore" }[settings.workflow];
+  return TASKS.find((tk) => tk.id === id) || TASKS[0];
 }
 
 function renderTasks() {
@@ -152,7 +182,7 @@ function applyTask(tk) {
   if (tk.preset) return applyPreset(tk.preset);
   const base = clone(info.defaults);
   settings = { ...base, workflow: tk.workflow, stems: tk.stems.slice(), mode: settings.mode, output_dir: settings.output_dir,
-    naming: settings.naming, export: settings.export, preset: "custom" };
+    naming: settings.naming, export: settings.export, preset: "custom", restore: settings.restore || base.restore };
   presetName = "custom";
   if (tk.workflow === "tools") { $("#g-advanced").open = true; $("#g-effects").open = true; } // effects are the point here
   syncControls();
@@ -163,7 +193,8 @@ function applyTask(tk) {
 function updateSummaries() {
   if (!settings || !info) return;
   const set = (id, text, on = false) => { const el = $("#" + id); el.textContent = text; el.classList.toggle("on", on); };
-  $("#modeHint").textContent = t("mh_" + settings.mode, "");
+  $("#modeHint").textContent = t((settings.workflow === "restore" ? "mhr_" : "mh_") + settings.mode, "");
+  updateRestoreUi();
   const p = settings.post;
   set("sumOutputs", settings.workflow === "tools" ? "" : settings.stems.map(ts).join(" + "));
   const active = [p.bass_db > 0, Math.abs(p.speed - 1) > 1e-6, p.reverb_mix > 0, p.denoise > 0, p.dereverb, p.residual_cleanup,
@@ -199,6 +230,7 @@ function restoreSettings() {
     const pick = (base, src) => Object.fromEntries(Object.keys(base).map((k) => [k, src && k in src && typeof src[k] === typeof base[k] ? src[k] : base[k]]));
     settings = { ...pick(d, s), post: pick(d.post, s.post), export: pick(d.export, s.export),
       stems: Array.isArray(s.stems) ? s.stems : d.stems, output_dir: s.output_dir || null, model: d.model };
+    if (d.restore) settings.restore = pick(d.restore, s.restore);
     if (!info.workflows.includes(settings.workflow)) settings.workflow = d.workflow;
     if (!info.modes.includes(settings.mode)) settings.mode = d.mode;
     if (!info.formats.includes(settings.export.format)) settings.export.format = d.export.format;
@@ -228,11 +260,12 @@ function scheduleEstimate() {
 }
 async function updateEstimate() {
   const el = $("#estimate");
-  const durations = files.map((f) => f.duration).filter((d) => d > 0);
-  if (!durations.length || !settings) { el.hidden = true; return; }
+  const durations = files.map((f) => f.duration || 0);
+  if (!durations.some((d) => d > 0) || !settings) { el.hidden = true; return; }
   const seq = ++estSeq;
   try {
-    const r = await api("/api/estimate", { method: "POST", body: { durations, settings, preset: "custom" } });
+    const videos = files.map((f) => (f.video ? { ...f.video, has_audio: !f.no_audio } : null));
+    const r = await api("/api/estimate", { method: "POST", body: { durations, videos, settings, preset: "custom" } });
     if (seq !== estSeq) return;
     const dev = r.device === "cpu" ? "CPU" : r.device ? "GPU" : "";
     $("#estimateText").textContent = `${t("est_time", "Estimated time")}: ≈ ${fmtTime(r.seconds)}${dev ? " · " + dev : ""}`;
@@ -293,7 +326,16 @@ function renderStems() {
 function syncControls() {
   $$("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.mode));
   $("#modeSec").hidden = settings.workflow === "tools"; // audio tools have no separation quality or stems
-  $("#g-outputs").hidden = settings.workflow === "tools";
+  $("#g-outputs").hidden = ["tools", "restore"].includes(settings.workflow);
+  $("#g-restore").hidden = settings.workflow !== "restore";
+  if (settings.workflow === "restore") {
+    const r = settings.restore;
+    $$("#rs_target button").forEach((b) => b.classList.toggle("on", b.dataset.v === r.target));
+    for (const k of ["strength", "natural"]) { $("#rs_" + k).value = r[k]; showVal($("#rs_" + k)); }
+    $("#rs_height").value = String(r.height);
+    $("#rs_format").value = r.video_format;
+    loadRestoreStatus();
+  }
   // Phones: no neural de-reverb, so the switch is not offered there.
   $("#dereverb").closest("label").hidden = !!window.NyxLocal;
   // Refine layers work on a vocal/instrumental pair; the phone engine does not have them.
@@ -351,6 +393,74 @@ function bindControls() {
   $("#naming").oninput = (e) => { settings.naming = e.target.value; updateNaming(); };
   $("#output_dir").onchange = (e) => (settings.output_dir = e.target.value.trim() || null);
   $("#skip_empty").onchange = (e) => (settings.skip_empty = e.target.checked);
+  // Restore & HD
+  $$("#rs_target button").forEach((b) => (b.onclick = () => {
+    settings.restore.target = b.dataset.v;
+    $$("#rs_target button").forEach((x) => x.classList.toggle("on", x === b));
+    updateSummaries();
+  }));
+  for (const k of ["strength", "natural"]) $("#rs_" + k).oninput = (e) => { settings.restore[k] = parseFloat(e.target.value); showVal(e.target); };
+  $("#rs_height").onchange = (e) => (settings.restore.height = parseInt(e.target.value, 10));
+  $("#rs_format").onchange = (e) => (settings.restore.video_format = e.target.value);
+  $("#btnStill").onclick = renderStill;
+  $("#vcSplit").oninput = (e) => setSplit(e.target.value);
+}
+
+// ---------------------------------------------------------------- restore & HD
+let rsStatus = null, rsStatusAt = 0;
+async function loadRestoreStatus(force = false) {
+  if (window.NyxLocal || (!force && rsStatus && Date.now() - rsStatusAt < 60000)) return updateRestoreUi();
+  try { rsStatus = await api("/api/restore/status"); rsStatusAt = Date.now(); } catch { rsStatus = null; }
+  updateRestoreUi();
+}
+const selectedFile = () => files.find((f) => f.path === selected);
+function updateRestoreUi() {
+  if (!settings || settings.workflow !== "restore") { $("#vcmp").hidden = true; return; }
+  const r = settings.restore, video = r.target !== "audio";
+  $("#rsTargetHint").textContent = t("rs_hint_" + r.target, "");
+  $("#rsVideo").hidden = !video;
+  const s = rsStatus;
+  // Engine line: what will encode the video, and the one thing that would make it faster or better.
+  let warn = "", fix = null;
+  if (s) {
+    const enc = s.encoder && s.encoder !== "libx264" ? `${t("rs_enc_gpu", "GPU encoding")} (${s.encoder.replace("h264_", "").toUpperCase()})` : t("rs_enc_cpu", "CPU encoding (x264)");
+    $("#rsStatusText").textContent = s.ffmpeg.ok ? `${t("rs_engine", "Video engine")}: ${s.ffmpeg.version.replace("ffmpeg version ", "FFmpeg ").split("-")[0]} · ${enc}` : "";
+    $("#rsStatus").hidden = !video || !s.ffmpeg.ok;
+    if (video && !s.ffmpeg.ok) warn = t(s.ffmpeg.error === "ffmpeg_missing" ? "err_ffmpeg_missing" : "err_ffmpeg_broken");
+    else if (video && settings.mode === "max" && !s.ai.ready) {
+      warn = t(s.ai.reason === "needs_pack" ? "rs_ai_pack" : "rs_ai_gpu");
+      if (s.ai.reason === "needs_pack") fix = [t("qp_install", "Install"), () => $("#qp").click()];
+    } else if (video && s.encoder_hint === "driver") warn = t("rs_driver", "");
+  }
+  $("#rsWarnText").textContent = warn;
+  $("#rsWarn").hidden = !warn;
+  $("#rsFix").hidden = !fix;
+  if (fix) { $("#rsFix").textContent = fix[0]; $("#rsFix").onclick = fix[1]; }
+  const f = selectedFile();
+  $("#vcmp").hidden = !(video && f && f.video);
+}
+
+async function renderStill() {
+  const f = selectedFile();
+  if (!f || !f.video) return;
+  const at = Math.min(parseFloat($("#abStart").value) || 0, Math.max(0, (f.duration || 1) - 0.2));
+  $("#btnStill").disabled = true;
+  $("#vcInfo").textContent = t("vc_busy", "Preparing the frame…");
+  try {
+    const r = await api("/api/restore/still", { method: "POST", body: { source: f.path, at, settings, preset: "custom" } });
+    const load = (img, url) => new Promise((ok) => { img.onload = img.onerror = ok; img.src = media(url); });
+    await Promise.all([load($("#vcBefore"), r.urls.before), load($("#vcAfter"), r.urls.after)]);
+    $("#vcView").hidden = false;
+    $("#vcView").style.aspectRatio = `${r.width} / ${r.height}`;
+    setSplit($("#vcSplit").value);
+    $("#vcInfo").textContent = `${fmtTime(r.at)} · ${r.source[0]}×${r.source[1]} → ${r.width}×${r.height}${r.ai ? " · " + t("rn_ai", "AI") : ""}`
+      + (r.notes.length ? " · " + r.notes.map(tNote).join(" ") : "");
+  } catch (e) { $("#vcInfo").textContent = tErr(e.message); }
+  $("#btnStill").disabled = false;
+}
+function setSplit(v) {
+  $("#vcAfterWrap").style.clipPath = `inset(0 0 0 ${v}%)`;
+  $("#vcLine").style.left = `${v}%`;
 }
 
 // ---------------------------------------------------------------- files
@@ -379,12 +489,16 @@ function renderFiles() {
     const li = document.createElement("li");
     li.classList.toggle("sel", f.path === selected);
     const bits = (f.subtype || "").replace("PCM_", "") + (f.subtype?.startsWith("PCM") ? "-bit" : "");
-    li.innerHTML = `<span class="fi">${icon("wave")}</span>
-      <span class="fn"><b title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</b><span class="meta">${fmtTime(f.duration)} · ${(f.sr / 1000).toFixed(1)} kHz · ${bits} · ${f.channels}ch</span></span>
-      <button class="ghost ed-open" data-i18n-title="ed_open">${icon("scissors")}<span>${t("ed_open", "Edit")}</span></button>
+    const v = f.video;
+    const meta = v ? `${fmtTime(f.duration)} · ${v.display_width || v.width}×${v.height} · ${Math.round(v.fps * 100) / 100} fps${f.no_audio ? " · " + t("no_sound", "no sound") : ""}`
+      : `${fmtTime(f.duration)} · ${(f.sr / 1000).toFixed(1)} kHz · ${bits} · ${f.channels}ch`;
+    li.innerHTML = `<span class="fi">${icon(v ? "film" : "wave")}</span>
+      <span class="fn"><b title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</b><span class="meta">${meta}</span></span>
+      ${f.no_audio ? "" : `<button class="ghost ed-open" data-i18n-title="ed_open">${icon("scissors")}<span>${t("ed_open", "Edit")}</span></button>`}
       <button class="ghost rm" title="Remove" aria-label="Remove">${icon("x")}</button>`;
     li.onclick = () => { selected = f.path; renderFiles(); };
-    li.querySelector(".ed-open").onclick = (e) => { e.stopPropagation(); window.NyxEditor.open(f.path, f.name, f.duration); };
+    const ed = li.querySelector(".ed-open");
+    if (ed) ed.onclick = (e) => { e.stopPropagation(); window.NyxEditor.open(f.path, f.name, f.duration); };
     li.querySelector(".rm").onclick = (e) => { e.stopPropagation(); files = files.filter((x) => x !== f); if (selected === f.path) selected = files[0]?.path || null; renderFiles(); };
     ul.appendChild(li);
   }
@@ -393,6 +507,7 @@ function renderFiles() {
   $("#filesEmpty").hidden = files.length > 0;
   document.body.classList.toggle("has-files", files.length > 0); // phones: pins "Add to queue" to the bottom
   scheduleEstimate();
+  updateRestoreUi();
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -426,7 +541,7 @@ function renderJobs() {
     const eta = j.state === "running" && j.eta != null ? ` · ${t("eta", "left")} ${fmtTime(j.eta)}` : "";
     const outs = (j.result?.outputs || []).map((o) => o.skipped
       ? `<li class="skip">${ts(o.stem)}: ${t("empty", "empty, not written")}</li>`
-      : `<li class="${shell && shell.reveal ? "link" : ""}" data-path="${escapeHtml(o.path)}" title="${escapeHtml(o.path)}"><span class="on">${ts(o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</span><button class="ghost ed-open" data-edit="${escapeHtml(o.path)}" title="${escapeHtml(t("ed_open", "Edit"))}">${icon("scissors")}</button></li>`).join("");
+      : `<li class="${shell && shell.reveal ? "link" : ""}" data-path="${escapeHtml(o.path)}" title="${escapeHtml(o.path)}"><span class="on">${ts(o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</span>${VIDEO_EXT.test(o.path) ? "" : `<button class="ghost ed-open" data-edit="${escapeHtml(o.path)}" title="${escapeHtml(t("ed_open", "Edit"))}">${icon("scissors")}</button>`}</li>`).join("");
     const notes = (j.result?.notes || []).map((n) => `<div class="note">${escapeHtml(tNote(n))}</div>`).join("");
     const active = j.state === "queued" || j.state === "running";
     li.innerHTML = `

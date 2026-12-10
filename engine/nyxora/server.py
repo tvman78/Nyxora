@@ -22,7 +22,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
-from . import __version__, logs, naming, pipeline, qualitypack
+from . import __version__, logs, naming, pipeline, qualitypack, video
 from .audio import FORMATS, NATIVE_READ, probe, save
 from .config import paths
 from .hardware import detect
@@ -35,7 +35,7 @@ log = logs.get("server")
 WEB_DIR = Path(os.environ.get("NYXORA_WEB", Path(__file__).resolve().parents[2] / "app" / "web"))
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 MAX_UPLOAD = 4 * 1024 ** 3  # 4 GB
-AUDIO_EXT = NATIVE_READ | {".m4a", ".aac", ".opus", ".wma", ".mp4", ".mkv", ".mov", ".webm", ".alac", ".ac3"}
+AUDIO_EXT = NATIVE_READ | {".m4a", ".aac", ".opus", ".wma", ".alac", ".ac3"} | video.VIDEO_EXT
 
 
 def create_app(token: str | None = None) -> FastAPI:
@@ -46,12 +46,13 @@ def create_app(token: str | None = None) -> FastAPI:
     token = token or os.environ.get("NYXORA_TOKEN") or secrets.token_urlsafe(24)
     queue = JobQueue()
     previews: "OrderedDict[str, TempWorkspace]" = OrderedDict()
+    stills: "OrderedDict[str, TempWorkspace]" = OrderedDict()  # before/after video frames
 
     @asynccontextmanager
     async def lifespan(_app):
         yield
         queue.shutdown()
-        for w in previews.values():
+        for w in [*previews.values(), *stills.values()]:
             w.cleanup()
         shutil.rmtree(paths.temp, ignore_errors=True)
 
@@ -115,8 +116,10 @@ def create_app(token: str | None = None) -> FastAPI:
         from .estimate import estimate_files
 
         settings = settings_from(body)
-        durations = [float(d) for d in (body.get("durations") or []) if d and float(d) > 0][:500]
-        return estimate_files(durations, settings)
+        raw = body.get("durations") or []
+        vids = list(body.get("videos") or []) + [None] * len(raw)
+        pairs = [(float(d), v if isinstance(v, dict) else None) for d, v in zip(raw, vids) if d and float(d) > 0][:500]
+        return estimate_files([d for d, _ in pairs], settings, [v for _, v in pairs])
 
     @app.get("/api/info")
     def info():
@@ -135,14 +138,74 @@ def create_app(token: str | None = None) -> FastAPI:
     @app.post("/api/probe")
     def probe_file(body: dict):
         src = Path(check_source(body.get("source", "")))
+        vinfo = None
+        if src.suffix.lower() in video.VIDEO_EXT:
+            v = video.probe_video(src)
+            vinfo = v.to_dict() if v else None
         try:
             info = probe(src)
         except Exception as exc:
+            if vinfo:  # a video without sound: still fine for HD upscaling
+                return {"sr": 0, "channels": 0, "duration": vinfo["duration"], "subtype": "", "format": "video",
+                        "video": vinfo, "no_audio": True}
             log.warning("probe failed for %s: %s", src, exc)
             raise HTTPException(400, "The file could not be read (damaged or unsupported format)")
         if not info.get("duration"):
             raise HTTPException(400, "The file contains no audio")
+        if vinfo:
+            info["video"] = vinfo
         return info
+
+    # ---- restore & HD -------------------------------------------------
+    @app.get("/api/restore/status")
+    def restore_status():
+        """What the video side can do on this computer, and what is missing (with the fix)."""
+        from . import upscale
+
+        cap = video.capabilities()
+        hw = video.hardware_encoder() if cap["ok"] else None
+        return {"ffmpeg": {"ok": cap["ok"], "error": cap["error"], "version": cap["version"].split(" Copyright")[0]},
+                "encoder": hw or ("libx264" if cap["ok"] else None),
+                "encoder_hint": "" if hw or not cap["ok"] else video.hardware_hint(), "ai": upscale.status()}
+
+    @app.post("/api/restore/still")
+    def restore_still(body: dict):
+        """One frame before and after the HD chain, for a side-by-side check."""
+        src = Path(check_source(body.get("source", "")))
+        settings = settings_from(body)
+        try:
+            video.require_ffmpeg()
+        except video.MediaError as exc:
+            raise HTTPException(400, str(exc))
+        info = video.probe_video(src)
+        if info is None:
+            raise HTTPException(400, f"This file has no picture to upscale: {src.name}")
+        at = float(body.get("at", info.duration / 3))
+        ws = TempWorkspace("still").__enter__()
+        notes: list[str] = []
+        try:
+            plan, upscaler = pipeline.video_plan(info, settings, notes)
+            files = video.still_frames(src, info, plan, at, ws.dir, upscaler)
+        except video.MediaError as exc:
+            ws.cleanup()
+            raise HTTPException(400, str(exc))
+        except Exception as exc:
+            ws.cleanup()
+            log.exception("still frame failed")
+            raise HTTPException(500, f"preview failed: {exc}")
+        pid = uuid.uuid4().hex[:12]
+        stills[pid] = ws
+        while len(stills) > 3:
+            stills.popitem(last=False)[1].cleanup()
+        return {"urls": {k: f"/api/restore/still/{pid}/{k}" for k in files}, "at": at, "ai": plan.ai,
+                "width": plan.out_w, "height": plan.out_h, "source": [info.width, info.height], "notes": notes}
+
+    @app.get("/api/restore/still/{pid}/{name}")
+    def restore_still_file(pid: str, name: str):
+        ws = stills.get(pid)
+        if not ws or name not in ("before", "after"):
+            raise HTTPException(404, "preview expired")
+        return FileResponse(ws.dir / f"{name}.png", media_type="image/png")
 
     @app.post("/api/naming/preview")
     def naming_preview(body: dict):

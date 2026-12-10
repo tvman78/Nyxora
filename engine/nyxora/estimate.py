@@ -52,8 +52,50 @@ def _loaded(model_id: str, device: str) -> bool:
     return (backend + _key(model_id), device) in runtime.models._items
 
 
-def estimate(duration_s: float, settings: JobSettings) -> dict:
-    """Seconds for one file of the given duration, with the steps that make it up."""
+# Restore & HD: seconds per frame of a 1920x1080 output (scaled by the output size).
+RESTORE_DSP = 0.12                                             # sound repair, per second of audio
+VIDEO_FILTER = {"fast": 0.008, "balanced": 0.02, "max": 0.15}  # classic chain (max = NL-means)
+VIDEO_X264 = {"fast": 0.008, "balanced": 0.025, "max": 0.05}
+VIDEO_HW_ENC = 0.003                                           # NVENC / Quick Sync / AMF
+AI_PER_MPIX = {"cuda": 1.3, "mps": 2.5}                        # AI upscaler, per input megapixel (GTX 1050 Ti: 1.3)
+
+
+def _restore_estimate(duration_s: float, settings: JobSettings, video: dict | None, device: str,
+                      model_pass, steps: list[dict]) -> None:
+    from .separation.registry import is_available
+
+    r = settings.restore
+    has_audio = video.get("has_audio", True) if video else True
+    if r.target in ("audio", "both") and has_audio:
+        steps.append({"step": "restore", "model": "", "seconds": round(duration_s * RESTORE_DSP, 1)})
+        if settings.mode == "max" and is_available("denoise"):
+            model_pass("restore_denoise", "denoise")
+    if not video:
+        return
+    if r.target == "audio" and has_audio:
+        steps.append({"step": "video_copy", "model": "", "seconds": round(2 + duration_s * 0.01, 1)})
+        return
+    from . import upscale, video as vid
+
+    w, h, fps = int(video.get("display_width") or video.get("width") or 640), int(video.get("height") or 360), \
+        float(video.get("fps") or 25)
+    out_h = max(r.height, h)
+    out_w = w * out_h / max(h, 1)
+    px = out_w * out_h / (1920 * 1080)
+    frames = duration_s * fps
+    ai = settings.mode == "max" and upscale.status()["ready"]
+    if ai:
+        in_h = min(h, out_h / 2) if h * 4 > out_h * 2 else h
+        per = AI_PER_MPIX.get(device, 8.0) * (w * in_h / max(h, 1)) * in_h / 1e6
+    else:
+        per = VIDEO_FILTER[settings.mode] * px
+    enc = VIDEO_HW_ENC * px if vid.capabilities()["ok"] and vid.hardware_encoder() else VIDEO_X264[settings.mode] * px
+    steps.append({"step": "video", "model": "ai" if ai else "", "seconds": round(frames * (per + enc), 1)})
+
+
+def estimate(duration_s: float, settings: JobSettings, video: dict | None = None) -> dict:
+    """Seconds for one file of the given duration, with the steps that make it up.
+    video: the picture facts (width, height, fps, has_audio) of a video file for the restore workflow."""
     from .pipeline import SPEECH_NAMES, choose_model, ensemble_partner, refine_partner
     from .separation import runtime
     from .separation.registry import is_available
@@ -61,6 +103,13 @@ def estimate(duration_s: float, settings: JobSettings) -> dict:
     device = runtime.device()
     steps: list[dict] = []
     loaded: set[str] = set()
+    if settings.workflow == "restore":
+        def restore_pass(step: str, model_id: str) -> None:
+            s = duration_s * speed_factor(model_id, device) + (0 if _loaded(model_id, device) else LOAD_S.get(device, 4.0))
+            steps.append({"step": step, "model": model_id, "seconds": round(s, 1)})
+        _restore_estimate(duration_s, settings, video, device, restore_pass, steps)
+        steps.append({"step": "export", "model": "", "seconds": round(FIXED_S + duration_s * POST_SPEED, 1)})
+        return {"seconds": round(sum(s["seconds"] for s in steps), 1), "device": device, "steps": steps}
 
     def model_pass(step: str, model_id: str) -> None:
         s = duration_s * speed_factor(model_id, device)
@@ -108,15 +157,17 @@ def estimate(duration_s: float, settings: JobSettings) -> dict:
     return {"seconds": round(total, 1), "device": device, "steps": steps}
 
 
-def estimate_files(durations: list[float], settings: JobSettings) -> dict:
-    """Total for several files: the model load is only counted for the first one."""
+def estimate_files(durations: list[float], settings: JobSettings, videos: list | None = None) -> dict:
+    """Total for several files: the model load is only counted for the first one.
+    videos: per file, the picture facts of a video file or None."""
     if not durations:
         return {"seconds": 0.0, "device": None, "files": []}
-    first = estimate(durations[0], settings)
+    videos = list(videos or []) + [None] * len(durations)
+    first = estimate(durations[0], settings, videos[0])
     files = [first["seconds"]]
     if len(durations) > 1:
         load = sum(LOAD_S.get(first["device"], 4.0) for s in first["steps"]
-                   if s["model"] and not _loaded(s["model"], first["device"]))
-        for d in durations[1:]:
-            files.append(round(max(estimate(d, settings)["seconds"] - load, 0.5), 1))
+                   if s["model"] and s["model"] != "ai" and not _loaded(s["model"], first["device"]))
+        for d, v in zip(durations[1:], videos[1:]):
+            files.append(round(max(estimate(d, settings, v)["seconds"] - load, 0.5), 1))
     return {"seconds": round(sum(files), 1), "device": first["device"], "files": files, "steps": first["steps"]}

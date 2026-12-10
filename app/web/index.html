@@ -32,6 +32,8 @@
     <symbol id="i-ab" viewBox="0 0 24 24"><path d="M3 18l3.5-10L10 18M4.3 14.5h4.4"/><path d="M14 8h3.5a2.5 2.5 0 0 1 0 5H14zM14 13h4a2.5 2.5 0 0 1 0 5h-4z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 5v14M16.5 5v14M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/></symbol>
+    <symbol id="i-hd" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M7 9.5v5M10 9.5v5M7 12h3M13.5 9.5v5h1.5a2.5 2.5 0 0 0 0-5z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5.5" width="3.8" height="13" rx="1" fill="currentColor" stroke="none"/><rect x="13.7" y="5.5" width="3.8" height="13" rx="1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.6"/><circle cx="6" cy="17.5" r="2.6"/><path d="M8.2 8l11.3 9M8.2 16l11.3-9"/></symbol>
@@ -71,6 +73,27 @@
       </div>
       <p class="mode-hint" id="modeHint"></p>
       <p id="device" class="device" hidden><svg class="ic"><use href="#i-chip"/></svg><span id="deviceText"></span></p>
+    </section>
+
+    <!-- Restore & HD upscale: only shown for that task (desktop). -->
+    <section class="group step" id="g-restore" hidden>
+      <h2 class="step-h"><span class="step-n">3</span><span data-i18n="rs_title">Restore settings</span></h2>
+      <div class="seg seg3" id="rs_target">
+        <button data-v="audio" data-i18n="rs_t_audio">Sound</button>
+        <button data-v="video" data-i18n="rs_t_video">Video HD</button>
+        <button data-v="both" data-i18n="rs_t_both">Video HD + sound</button>
+      </div>
+      <p class="mode-hint" id="rsTargetHint"></p>
+      <label class="row slider"><span data-i18n="rs_strength">Repair intensity</span><input type="range" id="rs_strength" min="0" max="1" step="0.05"><output></output></label>
+      <label class="row slider"><span data-i18n="rs_natural">Natural texture protection</span><input type="range" id="rs_natural" min="0" max="1" step="0.05"><output></output></label>
+      <div id="rsVideo" class="rs-video">
+        <label class="row"><span data-i18n="rs_height">Resolution</span>
+          <select id="rs_height"><option value="720">720p HD</option><option value="1080">1080p Full HD</option><option value="1440">1440p 2K</option><option value="2160">2160p 4K</option></select></label>
+        <label class="row"><span data-i18n="rs_format">Video format</span>
+          <select id="rs_format"><option value="mp4">MP4 · H.264 + AAC</option><option value="mkv">MKV · H.264 + FLAC</option></select></label>
+      </div>
+      <p id="rsStatus" class="device" hidden><svg class="ic"><use href="#i-film"/></svg><span id="rsStatusText"></span></p>
+      <p id="rsWarn" class="device warn" hidden><svg class="ic"><use href="#i-chip"/></svg><span id="rsWarnText"></span><button id="rsFix" class="ghost small" hidden></button></p>
     </section>
 
     <details class="group adv-root" id="g-advanced">
@@ -149,9 +172,9 @@
         <div class="drop-inner">
           <span class="drop-ic"><svg class="ic"><use href="#i-upload"/></svg></span>
           <p data-i18n="drop">Drop audio files here or click to choose</p>
-          <small>WAV · FLAC · MP3 · M4A · OGG · OPUS · AIFF · MP4/MKV</small>
+          <small>WAV · FLAC · MP3 · M4A · OGG · OPUS · AIFF · MP4 · MKV · MOV · AVI</small>
         </div>
-        <input type="file" id="picker" multiple accept="audio/*,video/*,.flac,.opus,.m4a,.mkv">
+        <input type="file" id="picker" multiple accept="audio/*,video/*,.flac,.opus,.m4a,.mkv,.mov,.avi,.wmv,.flv,.m4v,.mpg,.mpeg,.ts,.3gp,.webm">
       </div>
       <div class="card-head files-head">
         <h3><svg class="ic"><use href="#i-wave"/></svg><span data-i18n="files">Files</span><span class="count" id="fileCount" hidden></span></h3>
@@ -178,6 +201,18 @@
         <span id="abTime">0:00</span>
       </div>
       <div id="abInfo" class="muted"></div>
+      <!-- Picture before / after (restore task, video files): one frame at the "From" time. -->
+      <div id="vcmp" class="vcmp" hidden>
+        <div class="vcmp-head"><span><svg class="ic"><use href="#i-hd"/></svg><span data-i18n="vc_title">Picture: before / after</span></span>
+          <button id="btnStill" data-i18n="vc_render">Compare a frame</button></div>
+        <div class="vcmp-view" id="vcView" hidden>
+          <img id="vcBefore" alt=""><div class="vc-after" id="vcAfterWrap"><img id="vcAfter" alt=""></div>
+          <div class="vc-line" id="vcLine"></div>
+          <span class="vc-tag l" data-i18n="vc_before">Before</span><span class="vc-tag r" data-i18n="vc_after">After</span>
+          <input type="range" id="vcSplit" min="0" max="100" value="50" aria-label="Before / after">
+        </div>
+        <small id="vcInfo" class="muted"></small>
+      </div>
     </div>
   </section>
 

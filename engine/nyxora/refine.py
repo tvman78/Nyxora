@@ -171,15 +171,16 @@ def _dry_block(voc: np.ndarray, sr: int, ref_db: float, t60: float, strength: fl
     return (y * g[:, None]).astype(np.float32)
 
 
-def estimate_t60(x: np.ndarray, sr: int) -> float:
-    """Blind reverberation time: the slow end of the free decays after notes stop (0.3-2.5 s)."""
+def estimate_t60(x: np.ndarray, sr: int, default: float = 0.8) -> float:
+    """Blind reverberation time: the slow end of the free decays after notes stop (0.3-2.5 s).
+    default is returned when no free decay could be measured."""
     from scipy.ndimage import uniform_filter1d
 
     hop = max(1, int(0.01 * sr))                               # 10 ms envelope
     e = (x.astype(np.float32) ** 2).mean(axis=1)
     n = e.shape[0] // hop
     if n < 50:
-        return 0.8
+        return default
     env = 10 * np.log10(uniform_filter1d(e[: n * hop].reshape(n, hop).mean(axis=1), size=5, mode="nearest") + EPS)
     top = np.percentile(env, 95)
     rates = []
@@ -204,7 +205,7 @@ def estimate_t60(x: np.ndarray, sr: int) -> float:
         else:
             k += 1
     if not rates:
-        return 0.8
+        return default
     rate = float(np.percentile(rates, 25))                     # the slowest decays are the room's
     return float(np.clip(60.0 / max(rate, 1e-3), 0.3, 2.5))
 

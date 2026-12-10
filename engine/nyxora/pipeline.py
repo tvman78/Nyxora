@@ -157,6 +157,8 @@ def separate(audio: Audio, settings: JobSettings, progress: Progress | None = No
     """
     if settings.workflow == "tools":
         return {"mix": audio.data}, "none", []
+    if settings.workflow == "restore":
+        return restore_sound(audio, settings, progress, cancel)
     dev = runtime.device()
     try:
         return _separate(audio, settings, progress, cancel)
@@ -271,6 +273,39 @@ def _separate(audio: Audio, settings: JobSettings, progress: Progress | None,
     return stems, model_id, notes
 
 
+def restore_sound(audio: Audio, settings: JobSettings, progress: Progress | None = None,
+                  cancel: CancelToken | None = None) -> tuple[dict[str, np.ndarray], str, list[str]]:
+    """Audio restoration. In Maximum quality the Quality Pack's neural de-noise and de-reverb models
+    help when installed; if one of them fails, its DSP counterpart is used instead."""
+    from . import restore
+
+    r = settings.restore
+    neural = {}
+    if settings.mode == "max":
+        def model(mid: str, key: str):
+            def run(x: np.ndarray) -> np.ndarray | None:
+                try:
+                    return get_backend(mid).separate(x, audio.sr, None, cancel).get(key)
+                except Cancelled:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("restore: %s model skipped: %s", mid, exc)
+                    if runtime.is_oom(exc):
+                        runtime.free_gpu()
+                    return None
+            return run
+        for mid in ("denoise", "dereverb"):
+            if is_available(mid):
+                neural[mid] = model(mid, "dry")
+    out, rep = restore.restore_audio(audio.data, audio.sr, r.strength, r.natural, neural, progress, cancel)
+    notes = rep.notes()
+    if rep.neural:
+        notes.append("Restore: Quality Pack models used (" + ", ".join(rep.neural) + ").")
+    if progress:
+        progress(0.9, "separation finished")
+    return {"restored": out}, "restore", notes
+
+
 def post_process(data: np.ndarray, sr: int, settings: JobSettings, stem: str,
                  cancel: CancelToken | None = None) -> tuple[np.ndarray, int, list[str]]:
     p = settings.post
@@ -327,6 +362,14 @@ def run(source: str | Path, settings: JobSettings, progress: Progress | None = N
     source = Path(source).expanduser().resolve()
     result = JobResult(source=str(source))
     cancel = cancel or CancelToken()
+    if settings.workflow == "restore":
+        vinfo = _video_for(source, settings)
+        if vinfo is not None:
+            _run_video(source, vinfo, settings, result, progress, cancel, index)
+            result.seconds = time.time() - t0
+            log.info("job done: %s -> %d file(s) in %.1fs", source.name,
+                     sum(1 for o in result.outputs if o.path), result.seconds)
+            return result
     with TempWorkspace("job") as ws:
         if progress:
             progress(0.0, "loading")
@@ -338,6 +381,8 @@ def run(source: str | Path, settings: JobSettings, progress: Progress | None = N
         wanted = settings.stems or list(stems)
         if settings.workflow == "tools":
             wanted = ["mix"]
+        elif settings.workflow == "restore":
+            wanted = ["restored"]
         elif settings.workflow == "speech":
             wanted = list(dict.fromkeys(SPEECH_NAMES.get(s, s) for s in wanted))
         out_dir = resolve_output_dir(settings, source)
@@ -347,7 +392,7 @@ def run(source: str | Path, settings: JobSettings, progress: Progress | None = N
                 result.notes.append(f"Stem '{stem}' is not produced by {model}.")
                 continue
             data = stems[stem]
-            check = cleanup.check_stem(data, audio.data, audio.sr) if settings.workflow != "tools" \
+            check = cleanup.check_stem(data, audio.data, audio.sr) if settings.workflow not in ("tools", "restore") \
                 else cleanup.StemCheck(level.rms_db(data), 0.0, 1.0, False)
             if check.empty and settings.skip_empty:
                 result.outputs.append(StemResult(stem, None, check.to_dict(), skipped=True))
@@ -370,6 +415,141 @@ def run(source: str | Path, settings: JobSettings, progress: Progress | None = N
     log.info("job done: %s -> %d file(s) in %.1fs", source.name,
              sum(1 for o in result.outputs if o.path), result.seconds)
     return result
+
+
+def _video_for(source: Path, settings: JobSettings):
+    """The video facts when this restore job has a picture to work on, else None (sound only).
+    A missing or broken ffmpeg, or "picture only" on a file without a picture, is a clear JobError."""
+    from . import video
+
+    r = settings.restore
+    if source.suffix.lower() not in video.VIDEO_EXT:
+        if r.target == "video":
+            raise JobError("novideo", f"This file has no picture to upscale: {source.name}")
+        return None
+    if not source.exists():
+        raise JobError("missing", f"The file no longer exists: {source.name}")
+    try:
+        video.require_ffmpeg()
+    except video.MediaError as exc:
+        raise JobError(exc.code, str(exc)) from exc
+    info = video.probe_video(source)
+    if info is None:
+        if r.target == "video":
+            raise JobError("novideo", f"This file has no picture to upscale: {source.name}")
+        return None
+    return info
+
+
+def _make_upscaler(plan, settings: JobSettings, notes: list[str]):
+    """The AI upscaler for Maximum quality, or None (with a note saying why) for the classic chain."""
+    from . import upscale
+
+    st = upscale.status()
+    if not st["ready"]:
+        notes.append({"needs_pack": "Video: AI upscaling needs the Quality Pack; the classic HD filter was used.",
+                      "needs_gpu": "Video: AI upscaling needs a graphics card; the classic HD filter was used."}[st["reason"]])
+        return None
+    try:
+        return upscale.Upscaler(plan.out_w, plan.out_h, settings.restore.natural)
+    except upscale.UpscaleUnavailable as exc:
+        log.warning("%s", exc)
+        notes.append("Video: the AI upscaling model could not be downloaded; the classic HD filter was used.")
+    except Exception as exc:  # noqa: BLE001
+        log.warning("AI upscaler unavailable: %s", exc)
+        notes.append("Video: AI upscaling could not start here; the classic HD filter was used.")
+    return None
+
+
+def video_plan(info, settings: JobSettings, notes: list[str]):
+    """Plan (and AI upscaler, if it runs) for a video: also used by the before/after frame preview."""
+    from . import video
+
+    r = settings.restore
+    upscaler = None
+    if settings.mode == "max":
+        trial = video.make_plan(info, r.height, settings.mode, r.strength, r.natural, ai=True)
+        upscaler = _make_upscaler(trial, settings, notes)
+        if upscaler is not None:
+            notes.extend(trial.notes)
+            return trial, upscaler
+    plan = video.make_plan(info, r.height, settings.mode, r.strength, r.natural, ai=False)
+    notes.extend(plan.notes)
+    return plan, None
+
+
+def _run_video(source: Path, info, settings: JobSettings, result: JobResult, progress: Progress | None,
+               cancel: CancelToken, index: int) -> None:
+    from . import video
+
+    r = settings.restore
+    fix_sound = r.target in ("audio", "both") and info.has_audio
+    fix_picture = r.target in ("video", "both")
+    if r.target in ("audio", "both") and not info.has_audio:
+        result.notes.append("Video: this video has no sound; only the picture was processed.")
+        fix_picture = True
+    out_dir = resolve_output_dir(settings, source)
+    with TempWorkspace("restore") as ws:
+        audio_path = None
+        if fix_sound:
+            if progress:
+                progress(0.0, "loading")
+            audio = load_checked(source, ws.dir)
+            share = 0.25 if fix_picture else 0.85
+            stems, _, notes = separate(audio, settings, scaled(progress, 0.02, share), cancel)
+            result.notes.extend(notes)
+            data, sr, post_notes = post_process(stems["restored"], audio.sr, settings, "restored", cancel)
+            result.notes.extend(n for n in post_notes if n not in result.notes)
+            from .audio import ExportSpec
+
+            audio_path = save(audio.with_data(data, sr), ws.dir / "restored.wav", ExportSpec(format="wav", bit_depth="float"))
+        cancel.check()
+        stem = "hd" if fix_picture else "restored"
+        name = naming.render(settings.naming, name=source.stem, stem=stem, mode=settings.mode, preset=settings.preset,
+                             workflow=settings.workflow, format=r.video_format, sr=0, bits="h264", index=index)
+        target = naming.unique_path(out_dir / (name + video.VIDEO_FORMATS[r.video_format]))
+        try:
+            if not fix_picture:
+                # Sound only: copy the picture, put the restored sound in.
+                if progress:
+                    progress(0.9, "saving video")
+                written = video.remux(source, audio_path, target, r.video_format, cancel)
+                if written.suffix.lower() != video.VIDEO_FORMATS[r.video_format]:
+                    result.notes.append("Video: this picture format cannot go into MP4; saved as MKV instead.")
+            else:
+                notes: list[str] = []
+                plan, upscaler = video_plan(info, settings, notes)
+                result.notes.extend(notes)
+                vprog = scaled(progress, 0.27 if fix_sound else 0.02, 0.99)
+                try:
+                    written = video.encode(source, info, plan, target, mode=settings.mode, container=r.video_format,
+                                           audio=audio_path, keep_audio=not fix_sound, upscaler=upscaler,
+                                           progress=vprog, cancel=cancel)
+                except Cancelled:
+                    raise
+                except video.MediaError:
+                    raise
+                except Exception as exc:
+                    if upscaler is None or not runtime.is_oom(exc):
+                        raise
+                    # The card ran out of memory in the AI step: finish with the classic chain.
+                    log.warning("AI upscaling ran out of GPU memory (%s); using the classic chain", exc)
+                    del upscaler
+                    runtime.free_gpu()
+                    plan = video.make_plan(info, r.height, settings.mode, r.strength, r.natural, ai=False)
+                    result.notes.append("Video: the graphics card ran out of memory for AI upscaling; "
+                                        "the classic HD filter was used.")
+                    written = video.encode(source, info, plan, target, mode=settings.mode, container=r.video_format,
+                                           audio=audio_path, keep_audio=not fix_sound, upscaler=None,
+                                           progress=vprog, cancel=cancel)
+                result.notes.append(f"Video: {info.width}x{info.height} -> {plan.out_w}x{plan.out_h}"
+                                    f"{' (AI)' if plan.ai else ''}.")
+        except video.MediaError as exc:
+            raise JobError(exc.code, str(exc)) from exc
+        result.model = "restore"
+        result.outputs.append(StemResult("video", str(written), {}))
+        if progress:
+            progress(1.0, "saved video")
 
 
 def preview(source: str | Path, settings: JobSettings, start: float, end: float,

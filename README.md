@@ -19,6 +19,7 @@ no quality caps: every feature is free for everyone, and every output is written
 | GPU / CPU | Uses the GPU when it is usable and runs on the CPU at full quality otherwise; if the GPU runs out of memory, the file is finished on the CPU automatically. Loaded models are reused between jobs |
 | Settings memory | The last settings are restored at the next start |
 | Audio editor | Cut, keep a part, volume, fade in/out, normalize, join and reorder pieces of input files or separated outputs, with waveform, live preview and undo; nothing changes until you save (also on Android/iOS) |
+| Restore & HD upscale (desktop) | Repairs noise, hiss, clicks, mains hum, clipping, muffled sound, room echo and missing highs, with *Repair intensity* and *Natural texture* sliders and an instant original/restored A/B. Videos (MP4, MKV, MOV, AVI, WebM, …) go to 720p/1080p/1440p/2160p with denoise, deblock and sharpening, or AI upscaling (Real-ESRGAN, Quality Pack + GPU) in Maximum mode; sound only, picture only or both in one job, with a before/after frame compare, GPU/CPU encoder detection, time estimate, pause and cancel |
 | Naming templates | `{name}`, `{stem}`, `{mode}`, `{preset}`, `{workflow}`, `{format}`, `{sr}`, `{bits}`, `{date}`, `{time}`, `{index}` |
 | Presets | Clean Vocals, Pure Instrumental, Podcast Speech Clarity, Quick Preview, All Stems, Slowed + Reverb, Bass Boost, Speed Up |
 | Logs | Copy or save a full diagnostic report in one click |
@@ -118,4 +119,4 @@ which attach the DMGs, the APK and the IPA to it.
 
 ## License
 
-Copyright © 2026 Tv Man. Released under the MIT License. Neural models are downloaded from their original authors and keep their own licenses.
+Copyright © 2026 Tv Man. Released under the MIT License. Neural models are downloaded from their original authors and keep their own licenses (AI video upscaling uses Real-ESRGAN `realesr-general-x4v3` by Xintao Wang et al., BSD-3-Clause). Video is processed with the bundled FFmpeg.

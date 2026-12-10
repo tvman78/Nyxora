@@ -82,13 +82,23 @@ def _estimate(job: Job) -> tuple[float | None, str | None]:
         from .audio import probe
         from .estimate import estimate
 
+        vinfo = None
+        if job.settings.workflow == "restore":
+            from .video import VIDEO_EXT, probe_video
+
+            if Path(job.source).suffix.lower() in VIDEO_EXT:
+                v = probe_video(job.source)
+                vinfo = v.to_dict() if v else None
         try:
             duration = sf.info(job.source).duration
         except Exception:
-            duration = float(probe(Path(job.source)).get("duration") or 0)
+            try:
+                duration = float(probe(Path(job.source)).get("duration") or 0)
+            except Exception:
+                duration = vinfo["duration"] if vinfo else 0.0   # a video without sound
         if duration <= 0:
             return None, None
-        e = estimate(duration, job.settings)
+        e = estimate(duration, job.settings, vinfo)
         return e["seconds"], e["device"]
     except Exception:
         log.debug("estimate failed", exc_info=True)
