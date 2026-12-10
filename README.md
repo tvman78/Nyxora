@@ -18,6 +18,7 @@ no quality caps: every feature is free for everyone, and every output is written
 | Batch queue | Drag and drop, reorder, cancel single jobs, pause and resume (a running job holds within a fraction of a second), estimated time before you start, progress with ETA |
 | GPU / CPU | Uses the GPU when it is usable and runs on the CPU at full quality otherwise; if the GPU runs out of memory, the file is finished on the CPU automatically. Loaded models are reused between jobs |
 | Settings memory | The last settings are restored at the next start |
+| Audio editor | Cut, keep a part, volume, fade in/out, normalize, join and reorder pieces of input files or separated outputs, with waveform, live preview and undo; nothing changes until you save (also on Android/iOS) |
 | Naming templates | `{name}`, `{stem}`, `{mode}`, `{preset}`, `{workflow}`, `{format}`, `{sr}`, `{bits}`, `{date}`, `{time}`, `{index}` |
 | Presets | Clean Vocals, Pure Instrumental, Podcast Speech Clarity, Quick Preview, All Stems, Slowed + Reverb, Bass Boost, Speed Up |
 | Logs | Copy or save a full diagnostic report in one click |

@@ -23,7 +23,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
 from . import __version__, logs, naming, pipeline, qualitypack
-from .audio import FORMATS, NATIVE_READ, probe
+from .audio import FORMATS, NATIVE_READ, probe, save
 from .config import paths
 from .hardware import detect
 from .jobs import JobQueue
@@ -42,6 +42,7 @@ def create_app(token: str | None = None) -> FastAPI:
     logs.setup()
     paths.ensure()
     sweep_stale()
+    sweep_stale(max_age_hours=24.0, root=paths.inbox)  # uploaded copies are only needed while the app is open
     token = token or os.environ.get("NYXORA_TOKEN") or secrets.token_urlsafe(24)
     queue = JobQueue()
     previews: "OrderedDict[str, TempWorkspace]" = OrderedDict()
@@ -256,6 +257,63 @@ def create_app(token: str | None = None) -> FastAPI:
     def local_file(path: str):
         """Stream a local audio file (original input or a finished output) for playback."""
         return FileResponse(check_source(path))
+
+    # ---- audio editor -------------------------------------------------
+    def edit_project(body: dict) -> dict:
+        project = body.get("project") or {}
+        for c in project.get("clips") or []:
+            c["source"] = check_source(str(c.get("source", "")))
+        return project
+
+    @app.post("/api/edit/preview")
+    def edit_preview(body: dict):
+        """Render the edited timeline for listening; the reply carries the waveform of the result."""
+        from . import editor
+        from .audio import ExportSpec
+
+        project = edit_project(body)
+        ws = TempWorkspace("edit").__enter__()
+        try:
+            out = editor.render(project, ws.dir)
+            # 24-bit is plenty for listening and keeps long previews quick to write and load.
+            save(out, ws.dir / "edit.wav", ExportSpec(format="wav", bit_depth="24"))
+        except editor.EditError as exc:
+            ws.cleanup()
+            raise HTTPException(400, str(exc))
+        except Exception as exc:
+            ws.cleanup()
+            log.exception("edit preview failed")
+            raise HTTPException(500, f"preview failed: {exc}")
+        pid = uuid.uuid4().hex[:12]
+        previews[pid] = ws
+        while len(previews) > 4:
+            previews.popitem(last=False)[1].cleanup()
+        return {"url": f"/api/preview/{pid}/edit", "duration": out.duration, "sr": out.sr,
+                "channels": out.channels, "peaks": editor.peaks(out.data)}
+
+    @app.post("/api/edit/save")
+    def edit_save(body: dict):
+        """Write the edited timeline with the export settings (format, bit depth, folder, file name)."""
+        from . import editor
+        from .audio import LOSSY
+
+        project = edit_project(body)
+        settings = settings_from(body)
+        ceiling = -1.0 if settings.export.format in LOSSY else -0.1
+        try:
+            with TempWorkspace("edit-save") as ws:
+                out = editor.render(project, ws.dir, ceiling_db=ceiling)
+                first = Path(project["clips"][0]["source"])
+                out_dir = pipeline.resolve_output_dir(settings, first)
+                bits = settings.export.resolve_subtype(out.subtype) or settings.export.format
+                name = naming.render(settings.naming, name=first.stem, stem="edit", mode="edit", preset="edit",
+                                     workflow="edit", format=settings.export.format, sr=out.sr, bits=bits, index=1)
+                target = naming.unique_path(out_dir / (name + FORMATS[settings.export.format][0]))
+                written = save(out, target, settings.export)
+        except editor.EditError as exc:
+            raise HTTPException(400, str(exc))
+        log.info("edit saved: %s (%.1fs, %d clip(s))", written.name, out.duration, len(project["clips"]))
+        return {"path": str(written), "duration": out.duration}
 
     # ---- quality pack -------------------------------------------------
     @app.get("/api/qualitypack")

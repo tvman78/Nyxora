@@ -241,6 +241,32 @@ def test_queue_reports_error_code(tmp_path):
     q.shutdown()
 
 
+def test_failing_extra_pass_does_not_fail_the_job(tmp_path, monkeypatch):
+    # The partner model of deep refine runs out of RAM ("bad allocation" from ONNX Runtime on the CPU):
+    # the job must still deliver the main separation and say what was skipped.
+    class Main:
+        def separate(self, data, sr, progress=None, cancel=None):
+            v = data * 0.5
+            return {"vocals": v, "instrumental": data - v}
+
+    class Broken:
+        def separate(self, *a, **k):
+            raise RuntimeError("[ONNXRuntimeError] : 1 : FAIL : bad allocation")
+
+    monkeypatch.setattr(pipeline, "choose_model", lambda s: ("fake-main", []))
+    monkeypatch.setattr(pipeline, "refine_partner", lambda m: "fake-partner")
+    monkeypatch.setattr(pipeline, "get_backend", lambda m: Main() if m == "fake-main" else Broken())
+    monkeypatch.setattr(pipeline, "is_available", lambda m: False)
+    src = tmp_path / "mix.wav"
+    sf.write(src, stereo(tone(440, 3)), SR, subtype="PCM_24")
+    settings = JobSettings.from_dict({"workflow": "vocals", "stems": ["vocals", "instrumental"],
+                                      "output_dir": str(tmp_path / "out"), "post": {"refine": True}})
+    res = pipeline.run(src, settings)
+    notes = " ".join(res.notes)
+    assert "Skipped: deep refine" in notes and "Deep refine:" not in notes
+    assert len([o for o in res.outputs if o.path]) == 2
+
+
 def test_pipeline_with_all_refine_layers_on_builtin(tmp_path, monkeypatch):
     # Offline: use the DSP vocal-character path instead of downloading the de-reverb model.
     real = pipeline.is_available

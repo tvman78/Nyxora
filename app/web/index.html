@@ -32,6 +32,11 @@
     <symbol id="i-ab" viewBox="0 0 24 24"><path d="M3 18l3.5-10L10 18M4.3 14.5h4.4"/><path d="M14 8h3.5a2.5 2.5 0 0 1 0 5H14zM14 13h4a2.5 2.5 0 0 1 0 5h-4z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5.5" width="3.8" height="13" rx="1" fill="currentColor" stroke="none"/><rect x="13.7" y="5.5" width="3.8" height="13" rx="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.6"/><circle cx="6" cy="17.5" r="2.6"/><path d="M8.2 8l11.3 9M8.2 16l11.3-9"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4.5 11.5 9 16"/><path d="M5 11.5h9a5 5 0 0 1 0 10h-2"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l4.5 4.5L15 16"/><path d="M19 11.5h-9a5 5 0 0 0 0 10h2"/></symbol>
     <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20L15 9M13 7l4 4"/><path d="M18 3v3M16.5 4.5h3M20 9v2M19 10h2M10 3v2M9 4h2"/></symbol>
     <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
@@ -203,9 +208,55 @@
   <p id="qpStep" class="muted"></p>
   <div class="dlg-foot"><button id="qpInstall" class="primary" data-i18n="qp_install">Install</button><button id="qpCancel" class="ghost" data-i18n="qp_cancel" hidden>Cancel</button></div>
 </dialog>
+<dialog id="edDlg" class="editor">
+  <div class="dlg-head">
+    <h3><svg class="ic"><use href="#i-scissors"/></svg><span data-i18n="ed_title">Audio editor</span><span id="edName" class="ed-name"></span></h3>
+    <button id="edClose" class="ghost" aria-label="Close">✕</button>
+  </div>
+  <div class="ed-wave"><canvas id="edWave"></canvas><div id="edBusy" class="ed-busy" hidden><span data-i18n="ed_busy">Preparing preview…</span></div></div>
+  <div class="ed-info"><b id="edPos">0:00.0</b><span id="edSel"></span><span id="edLen"></span></div>
+  <div class="ed-transport">
+    <button id="edPlay" class="round" aria-label="Play"><svg class="ic"><use href="#i-play"/></svg></button>
+    <button id="edPlaySel" data-i18n="ed_play_sel">Play selection</button>
+    <span class="ed-sp"></span>
+    <button id="edUndo" class="ghost" title="Ctrl+Z"><svg class="ic"><use href="#i-undo"/></svg><span data-i18n="ed_undo">Undo</span></button>
+    <button id="edRedo" class="ghost" title="Ctrl+Y"><svg class="ic"><use href="#i-redo"/></svg><span data-i18n="ed_redo">Redo</span></button>
+  </div>
+  <div class="ed-tools">
+    <section class="ed-group">
+      <div class="ed-h" data-i18n="ed_cut_h">Cut</div>
+      <button id="edCut" data-i18n="ed_cut">Delete selection</button>
+      <button id="edKeep" data-i18n="ed_keep">Keep only selection</button>
+    </section>
+    <section class="ed-group">
+      <div class="ed-h" data-i18n="ed_fade_h">Fade</div>
+      <label class="ed-num"><span data-i18n="ed_fade_in">Fade in</span><input type="number" id="edFadeIn" min="0" step="0.5" class="num"><small>s</small></label>
+      <label class="ed-num"><span data-i18n="ed_fade_out">Fade out</span><input type="number" id="edFadeOut" min="0" step="0.5" class="num"><small>s</small></label>
+    </section>
+    <section class="ed-group">
+      <div class="ed-h" data-i18n="ed_vol_h">Volume</div>
+      <label class="row slider"><span data-i18n="ed_gain">Change</span><input type="range" id="edGain" min="-24" max="12" step="0.5" value="0"><output>0 dB</output></label>
+      <button id="edGainApply">Apply</button>
+      <label class="check"><input type="checkbox" id="edNorm"><span data-i18n="ed_norm">Normalize (loudest point to -1 dB)</span></label>
+    </section>
+    <section class="ed-group">
+      <div class="ed-h" data-i18n="ed_join_h">Join</div>
+      <select id="edAddSrc"></select>
+      <button id="edAdd" data-i18n="ed_add">Add to the end</button>
+    </section>
+  </div>
+  <div class="sub-h" id="edClipsH" data-i18n="ed_clips">Pieces (in order)</div>
+  <ul id="edClips" class="ed-clips"></ul>
+  <div class="dlg-foot">
+    <small class="ed-hint" data-i18n="ed_hint">Drag on the waveform to select · Space: play · Delete: cut · Ctrl+Z: undo</small>
+    <small id="edLast" class="ed-last" hidden></small>
+    <button id="edSave" class="primary" data-i18n="ed_save">Save</button>
+  </div>
+</dialog>
 <div id="update" class="update" hidden><span id="updateText"></span><button id="updateBtn" class="primary" data-i18n="restart">Restart now</button></div>
 <div id="toast" class="toast"></div>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
+<script src="editor.js"></script>
 </body>
 </html>

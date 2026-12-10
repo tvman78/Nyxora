@@ -38,6 +38,10 @@ select, input[type=number], input:not([type]) {
   transition: border-color var(--ease), box-shadow var(--ease);
 }
 select:hover, input[type=number]:hover, input:not([type]):hover { border-color: rgba(255, 255, 255, .17); }
+/* The opened list of a select (language, format, ...) in the app's dark colours, not the system's light grey. */
+select { color-scheme: dark; }
+select option { background-color: #13151e; color: var(--text); }
+select option:checked { background-color: #23305a; color: #fff; }
 .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 h3 { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text2); margin: 0; }
 h3 .ic { width: 16px; height: 16px; color: var(--muted); }
@@ -325,6 +329,54 @@ select, input[type=number], input:not([type]) { border-radius: 10px; background:
 .empty { border-radius: 14px; }
 .toast, .update, dialog { border-radius: 16px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } .task:hover, button.primary:hover { transform: none; } }
+
+/* ---------- audio editor ---------- */
+dialog.editor { width: min(1040px, 96vw); max-height: 94vh; overflow: auto; padding: 18px 20px; }
+.editor h3 { font-size: 15px; gap: 10px; }
+.editor h3 .ic { color: var(--blue); width: 18px; height: 18px; }
+.ed-name { font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
+.ed-wave { position: relative; height: 170px; margin: 14px 0 8px; border-radius: 14px; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); overflow: hidden; }
+#edWave { width: 100%; height: 100%; display: block; cursor: text; touch-action: none; }
+.ed-busy { position: absolute; top: 8px; inset-inline-end: 10px; font-size: 11.5px; color: var(--text2); padding: 3px 10px; border-radius: 99px; background: rgba(13, 15, 21, .8); border: 1px solid var(--line2); }
+.ed-info { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; font-size: 12.5px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.ed-info b { font-size: 15px; color: var(--text); }
+.ed-info span:last-child { margin-inline-start: auto; color: var(--muted); }
+.ed-transport { display: flex; gap: 8px; align-items: center; margin: 12px 0 14px; flex-wrap: wrap; }
+.ed-transport .round .ic { width: 18px; height: 18px; }
+.ed-transport .ghost { display: inline-flex; align-items: center; gap: 6px; }
+.ed-sp { flex: 1; }
+.ed-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ed-group { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); }
+.ed-h { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.ed-num { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); }
+.ed-num span { flex: 1; }
+.ed-group label.row.slider { margin: 0; }
+.ed-group button:disabled { opacity: .4; }
+.ed-group select { width: 100%; }
+.ed-clips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ed-clips li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.ed-ci { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 99px; font-size: 11px; font-weight: 700; background: rgba(255, 182, 72, .15); color: var(--warn); flex: none; }
+.ed-cn { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ed-cn b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-cn small { font-variant-numeric: tabular-nums; }
+.ed-clips button { padding: 4px 8px; }
+.editor .dlg-foot { align-items: center; margin-top: 14px; }
+.ed-hint { margin-inline-end: auto; }
+.ed-last { color: var(--ok); }
+.ed-last.link { cursor: pointer; text-decoration: underline; }
+.files li .ed-open { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.files li .ed-open .ic, .jobs .out .ed-open .ic { width: 15px; height: 15px; }
+.jobs .out li { display: flex; align-items: center; gap: 6px; }
+.jobs .out li .on { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jobs .out .ed-open { padding: 2px 6px; flex: none; }
+@media (max-width: 900px) { .ed-tools { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) {
+  dialog.editor { width: 100vw; max-width: 100vw; height: 100%; max-height: 100%; margin: 0; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); }
+  .ed-tools { grid-template-columns: 1fr; }
+  .ed-wave { height: 140px; }
+  .ed-hint { display: none; }
+  .files li .ed-open span { display: none; }
+}
 
 /* ---------- smaller windows ---------- */
 @media (max-width: 1250px) {

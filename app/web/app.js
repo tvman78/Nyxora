@@ -57,6 +57,7 @@ function tNote(n) {
   if (n.startsWith("Residual vocal cleanup")) return t("note_residual");
   if (n.startsWith("The GPU ran out of memory")) return t("note_gpu_fallback");
   if (n.startsWith("Deep refine needs")) return t("note_refine_qp");
+  if (n.startsWith("Skipped: ")) return t("note_extra_skipped");
   if ((m = n.match(/^Deep refine: second look by (\S+?),/))) return `${t("note_refine")} (${m[1]})`;
   if (n.startsWith("Instrumental texture protection")) return t("note_texture");
   if (n.startsWith("Multi-stem separation (drums")) return t("note_mobile_stems");
@@ -380,9 +381,11 @@ function renderFiles() {
     const bits = (f.subtype || "").replace("PCM_", "") + (f.subtype?.startsWith("PCM") ? "-bit" : "");
     li.innerHTML = `<span class="fi">${icon("wave")}</span>
       <span class="fn"><b title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</b><span class="meta">${fmtTime(f.duration)} · ${(f.sr / 1000).toFixed(1)} kHz · ${bits} · ${f.channels}ch</span></span>
-      <button class="ghost" title="Remove" aria-label="Remove">${icon("x")}</button>`;
+      <button class="ghost ed-open" data-i18n-title="ed_open">${icon("scissors")}<span>${t("ed_open", "Edit")}</span></button>
+      <button class="ghost rm" title="Remove" aria-label="Remove">${icon("x")}</button>`;
     li.onclick = () => { selected = f.path; renderFiles(); };
-    li.querySelector("button").onclick = (e) => { e.stopPropagation(); files = files.filter((x) => x !== f); if (selected === f.path) selected = files[0]?.path || null; renderFiles(); };
+    li.querySelector(".ed-open").onclick = (e) => { e.stopPropagation(); window.NyxEditor.open(f.path, f.name, f.duration); };
+    li.querySelector(".rm").onclick = (e) => { e.stopPropagation(); files = files.filter((x) => x !== f); if (selected === f.path) selected = files[0]?.path || null; renderFiles(); };
     ul.appendChild(li);
   }
   $("#fileCount").textContent = files.length;
@@ -423,7 +426,7 @@ function renderJobs() {
     const eta = j.state === "running" && j.eta != null ? ` · ${t("eta", "left")} ${fmtTime(j.eta)}` : "";
     const outs = (j.result?.outputs || []).map((o) => o.skipped
       ? `<li class="skip">${ts(o.stem)}: ${t("empty", "empty, not written")}</li>`
-      : `<li class="${shell && shell.reveal ? "link" : ""}" data-path="${escapeHtml(o.path)}" title="${escapeHtml(o.path)}">${ts(o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</li>`).join("");
+      : `<li class="${shell && shell.reveal ? "link" : ""}" data-path="${escapeHtml(o.path)}" title="${escapeHtml(o.path)}"><span class="on">${ts(o.stem)} → ${escapeHtml(o.path.split(/[\\/]/).pop())}</span><button class="ghost ed-open" data-edit="${escapeHtml(o.path)}" title="${escapeHtml(t("ed_open", "Edit"))}">${icon("scissors")}</button></li>`).join("");
     const notes = (j.result?.notes || []).map((n) => `<div class="note">${escapeHtml(tNote(n))}</div>`).join("");
     const active = j.state === "queued" || j.state === "running";
     li.innerHTML = `
@@ -438,6 +441,7 @@ function renderJobs() {
       ${j.error ? `<div class="err">${escapeHtml(j.error_code ? `${t("err_" + j.error_code, j.error)} · ${j.name}` : j.error)}</div>` : ""}`;
     li.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => jobAction(j.id, b.dataset.a)));
     if (shell && shell.reveal) li.querySelectorAll("li[data-path]").forEach((x) => (x.onclick = () => shell.reveal(x.dataset.path)));
+    li.querySelectorAll("button[data-edit]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); window.NyxEditor.open(b.dataset.edit); }));
     li.addEventListener("dragstart", () => li.classList.add("dragging"));
     li.addEventListener("dragend", async () => {
       li.classList.remove("dragging");

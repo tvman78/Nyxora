@@ -33,6 +33,11 @@ const send = (method, params = {}, sessionId) => new Promise((resolve) => { cons
 const { result: { targetId } } = await send("Target.createTarget", { url: "about:blank" });
 const { result: { sessionId } } = await send("Target.attachToTarget", { targetId, flatten: true });
 const page = (m, p) => send(m, p, sessionId);
+// In a browser the phone engine saves outputs as downloads; a test must never put files in the user's Downloads folder.
+// ("deny" is not enough: Edge still leaves a partial .tmp file in Downloads.)
+await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: mkdtempSync(join(tmpdir(), "nyx-dl-")) });
+// The bundle saves outputs in a plain browser with an <a download> click. Swallow those clicks so no file is written at all.
+await page("Page.addScriptToEvaluateOnNewDocument", { source: "(() => { const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.hasAttribute('download')) { (window.__downloads ||= []).push(this.download); return; } return c.call(this); }; })()" });
 await page("Runtime.enable");
 await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await page("Page.navigate", { url: `http://127.0.0.1:${port}/?lang=tr` });

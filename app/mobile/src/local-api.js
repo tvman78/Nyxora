@@ -4,9 +4,10 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
-import { sniff } from "./codecs.js";
+import { encodeWav, sniff } from "./codecs.js";
 import { MDX_MODELS } from "./mdx.js";
 import * as P from "./pipeline.js";
+import * as Ed from "./editor.js";
 
 // Older Android System WebViews (before Chrome 98) have no structuredClone; all settings here are plain JSON.
 if (typeof globalThis.structuredClone !== "function") globalThis.structuredClone = (o) => JSON.parse(JSON.stringify(o));
@@ -280,6 +281,44 @@ async function makePreview(body) {
   return { start: result.start + off, end: result.end + off, model: result.model, notes: result.notes, checks: result.checks, urls };
 }
 
+// ------------------------------------------------------------------ editor (= editor.py)
+// Sources are added files ("file:N/name") or finished outputs (display path -> saved file uri).
+const decoded = new Map(); // source -> decoded audio, the last few only
+async function sourceAudio(src) {
+  if (decoded.has(src)) { const a = decoded.get(src); decoded.delete(src); decoded.set(src, a); return a; }
+  let file;
+  if (files.has(src)) file = files.get(src).file;
+  else if (outputs.has(src)) {
+    const uri = outputs.get(src);
+    const res = await fetch(native && !uri.startsWith("blob:") ? Capacitor.convertFileSrc(uri) : uri);
+    if (!res.ok) throw new Ed.EditError(`The file no longer exists: ${src.split("/").pop()}`);
+    file = new File([await res.blob()], src.split("/").pop());
+  } else throw new Ed.EditError(`The file no longer exists: ${String(src).split("/").pop()}`);
+  let a;
+  try { a = await decode(file); } catch { throw new Ed.EditError(`The file could not be read (damaged or unsupported format): ${file.name}`); }
+  decoded.set(src, a);
+  while (decoded.size > 3) decoded.delete(decoded.keys().next().value);
+  return a;
+}
+let editPreviewUrl = null;
+async function editPreview(body) {
+  const out = await Ed.render(body.project, sourceAudio);
+  if (editPreviewUrl) URL.revokeObjectURL(editPreviewUrl);
+  editPreviewUrl = URL.createObjectURL(new Blob([encodeWav(out.channels, out.sr, "PCM_24")], { type: "audio/wav" }));
+  const n = out.channels[0].length;
+  return { url: editPreviewUrl, duration: n / out.sr, sr: out.sr, channels: out.channels.length, peaks: Ed.peaks(out.channels) };
+}
+async function editSave(body) {
+  const settings = P.resolveSettings(body);
+  const out = await Ed.render(body.project, sourceAudio);
+  const first = String(body.project.clips[0].source).split("/").pop().replace(/\.[^.]+$/, "");
+  const enc = P.encode(out.channels, out.sr, settings.export, out.subtype);
+  const name = P.renderName(settings.naming, { name: first, stem: "edit", mode: "edit", preset: "edit", workflow: "edit", format: settings.export.format, sr: enc.sr, bits: enc.subtype, index: 1 });
+  const path = await saveOutput(name + P.FORMATS[settings.export.format], enc.bytes);
+  log("INFO", `edit saved: ${path}`);
+  return { path, duration: out.channels[0].length / out.sr };
+}
+
 // ------------------------------------------------------------------ routes
 async function hardware() {
   const threads = navigator.hardwareConcurrency || 4;
@@ -316,9 +355,14 @@ async function request(path, opts = {}) {
     files.set(id, { file });
     return { path: id, name: file.name, size: file.size };
   }
+  if (path === "/api/edit/preview") return editPreview(body);
+  if (path === "/api/edit/save") return editSave(body);
   if (path === "/api/probe") {
     const entry = files.get(body.source);
-    if (!entry) throw new Error(`file not found: ${body.source}`);
+    if (!entry) { // a finished output, opened in the editor
+      const a = await sourceAudio(body.source);
+      return { sr: a.sr, channels: a.channels.length, duration: a.channels[0].length / a.sr, subtype: a.subtype, format: a.format };
+    }
     const a = await decode(entry.file);
     entry.meta = { sr: a.sr, channels: a.channels.length, duration: a.channels[0].length / a.sr, subtype: a.subtype, format: a.format };
     return entry.meta;

@@ -9,6 +9,7 @@ Safety guards run silently on every job (no prompts, no UI noise):
 """
 from __future__ import annotations
 
+import gc
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -193,12 +194,27 @@ def _separate(audio: Audio, settings: JobSettings, progress: Progress | None,
         at += span
         return s
 
+    def extra(what: str, fn):
+        """Run an optional extra pass. If it fails (e.g. the computer runs out of RAM), the job still
+        delivers the main separation and says what was skipped, instead of failing as a whole."""
+        try:
+            return fn()
+        except Cancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            if runtime.is_oom(exc) and runtime.device() != "cpu":
+                raise  # GPU out of memory: the caller repeats the whole file on the CPU
+            log.warning("%s skipped: %s", what, exc)
+            gc.collect()
+            notes.append(f"Skipped: {what} (not enough memory or it failed); the main separation is complete.")
+            return None
+
     log.info("separating with %s (%s/%s) on %s", model_id, settings.workflow, settings.mode, runtime.device())
     stems = sep.separate(audio.data, audio.sr, stage(), cancel)
 
     if second and "vocals" in stems:
         # Ensemble: average with a second architecture to cancel model-specific artefacts.
-        other = get_backend(second).separate(audio.data, audio.sr, stage(), cancel)
+        other = extra("ensemble", lambda: get_backend(second).separate(audio.data, audio.sr, stage(), cancel)) or {}
         if "vocals" in other:
             stems["vocals"] = 0.5 * (stems["vocals"] + other["vocals"])
             stems["instrumental"] = audio.data - stems["vocals"]
@@ -211,14 +227,17 @@ def _separate(audio: Audio, settings: JobSettings, progress: Progress | None,
         # Second pass on the instrumental finds leftover vocals, breaths and vocal reverb.
         cancel and cancel.check()
         if partner:
-            residue = get_backend(partner).separate(stems["instrumental"], audio.sr, stage(), cancel).get("vocals")
-            if progress:
-                progress(at, "refining")
-            stems["vocals"], stems["instrumental"] = refine.deep_refine(
-                audio.data, stems["vocals"], stems["instrumental"], audio.sr, residue, cancel=cancel)
-            notes.append(f"Deep refine: second look by {partner}, applied only where the voice was.")
+            def deep():
+                residue = get_backend(partner).separate(stems["instrumental"], audio.sr, stage(), cancel).get("vocals")
+                if progress:
+                    progress(at, "refining")
+                return refine.deep_refine(audio.data, stems["vocals"], stems["instrumental"], audio.sr, residue, cancel=cancel)
+            done = extra("deep refine", deep)
+            if done is not None:
+                stems["vocals"], stems["instrumental"] = done
+                notes.append(f"Deep refine: second look by {partner}, applied only where the voice was.")
         else:
-            residue = sep.separate(stems["instrumental"], audio.sr, stage(), cancel).get("vocals")
+            residue = (extra("residual cleanup", lambda: sep.separate(stems["instrumental"], audio.sr, stage(), cancel)) or {}).get("vocals")
             if residue is not None:
                 stems["instrumental"] = stems["instrumental"] - residue
                 stems["vocals"] = stems["vocals"] + residue
@@ -241,7 +260,7 @@ def _separate(audio: Audio, settings: JobSettings, progress: Progress | None,
             progress(max(at, 0.85), "refining")
         dry = None
         if is_available("dereverb"):
-            dry = get_backend("dereverb").separate(stems["vocals"], audio.sr, None, cancel).get("dry")
+            dry = (extra("vocal character model", lambda: get_backend("dereverb").separate(stems["vocals"], audio.sr, None, cancel)) or {}).get("dry")
         stems["vocals"] = refine.vocal_character(stems["vocals"], audio.sr, p.vocal_dry, dry, cancel=cancel)
         notes.append(f"Vocal character: {round(p.vocal_dry * 100)}% dry studio.")
 
