@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nyxora"
-version = "0.2.1"
+version = "0.3.0"
 description = "Nyxora audio engine: vocal/instrument, speech/music and multi-stem separation plus studio tools"
 license = { text = "MIT" }
 authors = [{ name = "Tv Man" }]
