@@ -9,17 +9,13 @@ from .audio import FORMATS, ExportSpec
 
 WORKFLOWS = ("vocals", "speech", "stems", "tools", "restore")
 MODES = ("fast", "balanced", "max")
-RESTORE_TARGETS = ("audio", "video", "both")
 
 
 @dataclass
 class RestoreSpec:
-    """Restore & HD upscale (workflow "restore"). The quality mode picks the video method."""
-    target: str = "both"              # audio | video (HD picture, original sound) | both
-    strength: float = 0.6             # repair intensity 0..1 (sound and picture)
+    """Sound restoration (workflow "restore"). Maximum quality adds the Quality Pack models."""
+    strength: float = 0.6             # repair intensity 0..1
     natural: float = 0.5              # natural texture protection 0..1
-    height: int = 1080                # video target: 720 | 1080 | 1440 | 2160 (never smaller than the source)
-    video_format: str = "mp4"         # mp4 (H.264 + AAC) | mkv (H.264 + FLAC)
 
 
 @dataclass
@@ -73,13 +69,8 @@ class JobSettings:
         s = cls(post=post, export=export, restore=restore,
                 **{k: v for k, v in data.items() if k in cls.__dataclass_fields__ and k not in ("post", "export", "restore")})
         r = s.restore
-        if r.target not in RESTORE_TARGETS:
-            raise ValueError(f"restore target must be one of {RESTORE_TARGETS}")
         r.strength = min(max(float(r.strength), 0.0), 1.0)
         r.natural = min(max(float(r.natural), 0.0), 1.0)
-        r.height = min((720, 1080, 1440, 2160), key=lambda h: abs(h - int(r.height)))
-        if r.video_format not in ("mp4", "mkv"):
-            r.video_format = "mp4"
         if s.workflow not in WORKFLOWS:
             raise ValueError(f"workflow must be one of {WORKFLOWS}")
         if s.mode not in MODES:
