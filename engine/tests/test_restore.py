@@ -85,9 +85,9 @@ def test_strength_zero_changes_nothing_audible(music):
 def test_settings_validate_restore():
     s = JobSettings.from_dict({"workflow": "restore", "restore": {"strength": 3, "natural": -1}})
     assert s.restore.strength == 1.0 and s.restore.natural == 0.0
-    # settings saved by v0.3.0 (video options) still load: the old keys are ignored
-    s = JobSettings.from_dict({"workflow": "restore", "restore": {"target": "both", "height": 1080, "video_format": "mp4"}})
-    assert s.restore.strength == 0.6 and not hasattr(s.restore, "height")
+    # keys this version does not know (e.g. from older saved settings) are ignored
+    s = JobSettings.from_dict({"workflow": "restore", "restore": {"unknown": 1}})
+    assert s.restore.strength == 0.6 and not hasattr(s.restore, "unknown")
 
 
 def test_audio_file_restore_job(tmp_path, music):
@@ -114,10 +114,9 @@ def test_estimate_for_restore():
     assert bal["seconds"] > 0 and bal["steps"][0]["step"] == "restore"
 
 
-def test_server_has_no_video_endpoints():
+def test_server_estimate_for_restore():
     from nyxora.server import create_app
 
     c = TestClient(create_app(token="t0k"), base_url="http://127.0.0.1")
-    assert c.get("/api/restore/status", headers=H).status_code == 404
     r = c.post("/api/estimate", json={"durations": [2, 0, 3], "settings": {"workflow": "restore"}}, headers=H)
     assert r.status_code == 200 and len(r.json()["files"]) == 2

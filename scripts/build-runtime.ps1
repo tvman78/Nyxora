@@ -30,6 +30,8 @@ Write-Host "Installing engine dependencies..."
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 Write-Host "Copying the nyxora engine package..."
 Copy-Item -Recurse (Join-Path $root "engine\nyxora") (Join-Path $site "nyxora")
+# Drop the dev tree's bytecode: it can hold modules that no longer exist. compileall below rebuilds it from the sources.
+Get-ChildItem (Join-Path $site "nyxora") -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
 
 # Trim files the app never needs at runtime.
 Get-ChildItem $site -Recurse -Directory -Include "__pycache__", "tests" -ErrorAction SilentlyContinue |
