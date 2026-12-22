@@ -43,7 +43,7 @@ Get-ChildItem $site -Directory -Filter "bin" -ErrorAction SilentlyContinue | Rem
 
 # Smoke test the frozen runtime in isolation from the dev environment.
 $env:PYTHONNOUSERSITE = "1"
-& (Join-Path $runtime "python.exe") -I -c "import nyxora, numpy, scipy, soundfile, fastapi, uvicorn, imageio_ffmpeg; print('runtime ok', nyxora.__version__)"
+& (Join-Path $runtime "python.exe") -I -c "import nyxora, nyxora.mashup, nyxora.restore, numpy, scipy, soundfile, fastapi, uvicorn, imageio_ffmpeg; print('runtime ok', nyxora.__version__)"
 if ($LASTEXITCODE -ne 0) { throw "runtime smoke test failed" }
 $size = (Get-ChildItem $runtime -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("Runtime ready: {0:N0} MB" -f $size)

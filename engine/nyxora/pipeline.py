@@ -362,6 +362,11 @@ def run(source: str | Path, settings: JobSettings, progress: Progress | None = N
     source = Path(source).expanduser().resolve()
     result = JobResult(source=str(source))
     cancel = cancel or CancelToken()
+    if settings.workflow == "mashup":
+        _run_mashup(source, settings, result, progress, cancel, index)
+        result.seconds = time.time() - t0
+        log.info("mashup done: %s in %.1fs", source.name, result.seconds)
+        return result
     with TempWorkspace("job") as ws:
         if progress:
             progress(0.0, "loading")
@@ -409,10 +414,134 @@ def run(source: str | Path, settings: JobSettings, progress: Progress | None = N
     return result
 
 
+def _beat_source(source: Path, settings: JobSettings) -> Path:
+    """The mashup's second song (its music is used); clear errors for a missing or identical file."""
+    if not settings.mashup.beat:
+        raise JobError("mashup_beat", "Choose the song whose music the mashup uses.")
+    beat = Path(settings.mashup.beat).expanduser().resolve()
+    if beat == source:
+        raise JobError("mashup_same", "A mashup needs two different songs.")
+    if not beat.is_file():
+        raise JobError("missing", f"The file no longer exists: {beat.name}")
+    return beat
+
+
+def _mashup_separation(settings: JobSettings) -> JobSettings:
+    """Vocals / instrumental separation at the job's quality, without the per-stem effects."""
+    return JobSettings(workflow="vocals", mode=settings.mode, model=settings.model,
+                       stems=["vocals", "instrumental"])
+
+
+def _analyze(audio: Audio, path: Path, cancel: CancelToken | None):
+    from . import mashup
+
+    try:
+        return mashup.analyze_audio(audio, path, cancel)
+    except mashup.MashupError as exc:
+        raise JobError("mashup_rhythm", f"No steady beat was found in {path.name}; a mashup needs music with a beat.") from exc
+
+
+def _run_mashup(source: Path, settings: JobSettings, result: JobResult, progress: Progress | None,
+                cancel: CancelToken, index: int) -> None:
+    from . import mashup
+
+    beat_path = _beat_source(source, settings)
+    sep = _mashup_separation(settings)
+    with TempWorkspace("mashup") as ws:
+        if progress:
+            progress(0.0, "loading")
+        a = load_checked(source, ws.dir)
+        b = load_checked(beat_path, ws.dir)
+        cancel.check()
+        if progress:
+            progress(0.01, "mashup analyse")
+        plan = mashup.make_plan(_analyze(a, source, cancel), _analyze(b, beat_path, cancel), settings.mashup)
+        a, b = mashup.match_rate(a, b)
+        stems_a, model, notes = separate(a, sep, _msg(scaled(progress, 0.03, 0.42), "mashup vocals"), cancel)
+        vocals = stems_a["vocals"]
+        del stems_a
+        stems_b, _, notes_b = separate(b, sep, _msg(scaled(progress, 0.42, 0.80), "mashup beat"), cancel)
+        beat = stems_b["instrumental"]
+        del stems_b
+        gc.collect()
+        result.model = model
+        result.notes = list(dict.fromkeys(plan.notes + notes + notes_b))
+        mix, render_notes = mashup.render(vocals, beat, b.sr, plan, settings.mashup,
+                                          progress=scaled(progress, 0.80, 0.92), cancel=cancel)
+        result.notes.extend(render_notes)
+        del vocals, beat
+        cancel.check()
+        mix, sr, post_notes = post_process(mix, b.sr, settings, "mashup", cancel)
+        result.notes.extend(n for n in post_notes if n not in result.notes)
+        from .audio import FORMATS
+
+        bits = settings.export.resolve_subtype(b.subtype) or settings.export.format
+        name = naming.render(settings.naming, name=f"{source.stem} x {beat_path.stem}", stem="mashup",
+                             mode=settings.mode, preset=settings.preset, workflow="mashup",
+                             format=settings.export.format, sr=sr, bits=bits, index=index)
+        out_dir = resolve_output_dir(settings, source)
+        target = naming.unique_path(out_dir / (name + FORMATS[settings.export.format][0]))
+        written = save(b.with_data(mix, sr), target, settings.export)
+        result.outputs.append(StemResult("mashup", str(written), {}))
+        if progress:
+            progress(1.0, "saved mashup")
+
+
+def _msg(progress: Progress | None, message: str) -> Progress | None:
+    """Progress that always shows `message` (the separation's own chunk messages say less here)."""
+    if progress is None:
+        return None
+    return lambda frac, _msg="": progress(frac, message)
+
+
+def _preview_mashup(source: Path, settings: JobSettings, start: float, end: float, cache_dir: Path,
+                    cancel: CancelToken | None) -> dict:
+    """The mashup between output times [start, end]: only the parts of both songs that land there
+    are separated, so it takes seconds, not minutes."""
+    from . import mashup
+    from .audio import ExportSpec
+
+    beat_path = _beat_source(source, settings)
+    a = load_checked(source, cache_dir)
+    b = load_checked(beat_path, cache_dir)
+    plan = mashup.make_plan(_analyze(a, source, cancel), _analyze(b, beat_path, cancel), settings.mashup)
+    a, b = mashup.match_rate(a, b)
+    total = b.duration * plan.beat_stretch
+    end = min(end, total)
+    start = max(0.0, min(start, end - 0.5))
+    margin = 1.0
+    a0 = max(0.0, (start - plan.offset) / plan.vocal_stretch - margin)
+    a1 = min(a.duration, (end - plan.offset) / plan.vocal_stretch + margin)
+    b0 = max(0.0, start / plan.beat_stretch - margin)
+    b1 = min(b.duration, end / plan.beat_stretch + margin)
+    sep = _mashup_separation(settings)
+    if a1 - a0 > 0.5:
+        seg_a = a.segment(a0, a1)
+        vocals = separate(seg_a, sep, None, cancel)[0]["vocals"]
+    else:  # the vocals do not reach this part
+        a0, vocals = 0.0, np.zeros((0, a.channels), dtype=np.float32)
+    seg_b = b.segment(b0, b1)
+    stems_b, model, notes = separate(seg_b, sep, None, cancel)
+    mix, _ = mashup.render(vocals, stems_b["instrumental"], b.sr, plan, settings.mashup, voc_t0=a0, beat_t0=b0,
+                           out_start=start, out_len=end - start, full=False, cancel=cancel)
+    mix, sr, _ = post_process(mix, b.sr, settings, "mashup", cancel)
+    # "original": the beat song itself, at the same tempo and time, for the A/B switch.
+    orig = mashup.stretch(mashup._stereo(seg_b.data), b.sr, plan.beat_stretch, 0, vocals=False)
+    o = np.zeros((int(round((end - start) * b.sr)), 2), dtype=np.float32)
+    mashup._place(o, orig, int(round((b0 * plan.beat_stretch - start) * b.sr)))
+    spec = ExportSpec(format="wav", bit_depth="float")
+    files = {"original": str(save(b.with_data(o), cache_dir / "original.wav", spec)),
+             "mashup": str(save(b.with_data(mix, sr), cache_dir / "mashup.wav", spec))}
+    return {"start": start, "end": end, "model": model, "notes": list(dict.fromkeys(plan.notes + notes)),
+            "files": files, "checks": {}, "plan": plan.to_dict()}
+
+
 def preview(source: str | Path, settings: JobSettings, start: float, end: float,
             cache_dir: Path, cancel: CancelToken | None = None) -> dict:
     """Separate only [start, end] for A/B listening. Files go to cache_dir (temp, owned by caller)."""
     source = Path(source).expanduser().resolve()
+    if settings.workflow == "mashup":
+        return _preview_mashup(source, settings, start, end, cache_dir, cancel)
     full = load_checked(source, cache_dir)
     end = min(end, full.duration)
     start = max(0.0, min(start, end - 0.5))

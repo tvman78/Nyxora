@@ -415,3 +415,16 @@ dialog.editor { width: min(1040px, 96vw); max-height: 94vh; overflow: auto; padd
 }
 .mobile .ab-buttons kbd { display: none; }
 .mobile #output_dir { pointer-events: none; opacity: .7; }
+
+/* Mashup card */
+.mx-need { margin: 0 2px 6px; font-size: 12.5px; color: var(--text2); line-height: 1.4; }
+.mx-pair { display: grid; gap: 2px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); background: rgba(0, 0, 0, .16); }
+.mx-pair label.row { grid-template-columns: auto minmax(0, 1fr); margin: 5px 0; }
+.mx-pair label.row > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mx-pair select { min-width: 0; width: 100%; text-overflow: ellipsis; }
+.mx-swap { justify-self: center; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; min-height: 0; }
+.mx-swap .ic { transform: rotate(90deg); }
+.mx-info { margin: 8px 2px 4px; font-size: 12px; color: var(--text2); line-height: 1.45; }
+.mx-info:empty { display: none; }
+.mx-info.err { color: #ff8da1; }
+.mx-tempo { display: grid; gap: 6px; margin: 10px 0 4px; font-size: 13px; color: var(--text2); }

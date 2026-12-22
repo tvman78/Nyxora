@@ -38,6 +38,8 @@
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4.5 11.5 9 16"/><path d="M5 11.5h9a5 5 0 0 1 0 10h-2"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l4.5 4.5L15 16"/><path d="M19 11.5h-9a5 5 0 0 0 0 10h2"/></symbol>
     <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20L15 9M13 7l4 4"/><path d="M18 3v3M16.5 4.5h3M20 9v2M19 10h2M10 3v2M9 4h2"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><path d="M5 4v4a6 6 0 0 0 6 6h0a2 2 0 0 1 2 2v4"/><path d="M19 4v4a6 6 0 0 1-6 6"/><path d="M10 17.5l3 3 3-3"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4L4 7l3 3M4 7h13"/><path d="M17 14l3 3-3 3M20 17H7"/></symbol>
     <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   </defs>
@@ -78,6 +80,31 @@
       <h2 class="step-h"><span class="step-n">3</span><span data-i18n="rs_title">Restore settings</span></h2>
       <label class="row slider"><span data-i18n="rs_strength">Repair intensity</span><input type="range" id="rs_strength" min="0" max="1" step="0.05"><output></output></label>
       <label class="row slider"><span data-i18n="rs_natural">Natural texture protection</span><input type="range" id="rs_natural" min="0" max="1" step="0.05"><output></output></label>
+    </section>
+
+    <!-- Mashup: one song's vocals over another song's music (desktop). -->
+    <section class="group step" id="g-mashup" hidden>
+      <h2 class="step-h"><span class="step-n">3</span><span data-i18n="mx_title">Mashup settings</span></h2>
+      <p class="mx-need" id="mxNeed" data-i18n="mx_need2">Add two songs to make a mashup</p>
+      <div class="mx-pair" id="mxPair">
+        <label class="row"><span><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="mx_vocals">Vocals from</span></span><select id="mx_vocals"></select></label>
+        <button class="ghost mx-swap" id="mxSwap" type="button"><svg class="ic"><use href="#i-swap"/></svg><span data-i18n="mx_swap">Swap</span></button>
+        <label class="row"><span><svg class="ic"><use href="#i-note"/></svg><span data-i18n="mx_beat">Music from</span></span><select id="mx_beat"></select></label>
+      </div>
+      <p class="mx-info" id="mxInfo" aria-live="polite"></p>
+      <div class="mx-tempo"><span data-i18n="mx_tempo">Tempo</span>
+        <div class="seg" id="mx_tempo">
+          <button data-v="beat" data-i18n="mx_t_beat">Music's</button>
+          <button data-v="middle" data-i18n="mx_t_middle">Middle</button>
+          <button data-v="vocals" data-i18n="mx_t_vocals">Vocals'</button>
+        </div>
+      </div>
+      <label class="row"><span data-i18n="mx_key">Key</span><select id="mx_key"></select></label>
+      <label class="row slider"><span data-i18n="mx_offset">Vocal timing (beats)</span><input type="range" id="mx_offset" min="-8" max="8" step="1"><output></output></label>
+      <label class="row slider"><span data-i18n="mx_vocal_db">Vocal level</span><input type="range" id="mx_vocal_db" min="-6" max="6" step="0.5"><output></output></label>
+      <label class="row slider"><span data-i18n="mx_duck">Make room for the vocals</span><input type="range" id="mx_duck" min="0" max="1" step="0.05"><output></output></label>
+      <label class="row"><span data-i18n="mx_length">Length</span>
+        <select id="mx_length"><option value="beat" data-i18n="mx_len_beat">Music's length</option><option value="vocals" data-i18n="mx_len_vocals">Until the vocals end</option></select></label>
     </section>
 
     <details class="group adv-root" id="g-advanced">

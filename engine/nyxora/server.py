@@ -182,7 +182,29 @@ def create_app(token: str | None = None) -> FastAPI:
         if not sources:
             raise HTTPException(400, "no sources")
         settings = settings_from(body)
+        if settings.workflow == "mashup":
+            settings.mashup.beat = check_source(settings.mashup.beat)
+            sources = sources[:1]  # one mashup: this file's vocals over the beat song's music
         return {"jobs": [queue.add(check_source(s), settings).to_dict() for s in sources]}
+
+    # ---- mashup -------------------------------------------------------
+    @app.post("/api/mashup/plan")
+    def mashup_plan(body: dict):
+        """Tempo and key of both songs and what the mashup will do with them (before any separation)."""
+        from . import mashup
+
+        vocals, beat = check_source(body.get("vocals", "")), check_source(body.get("beat", ""))
+        settings = settings_from(body)
+        try:
+            a, b = mashup.analyze_file(vocals, paths.temp), mashup.analyze_file(beat, paths.temp)
+        except mashup.MashupError:
+            raise HTTPException(400, "No steady beat was found; a mashup needs music with a beat.")
+        except Exception as exc:
+            log.warning("mashup analysis failed: %s", exc)
+            raise HTTPException(400, "The file could not be read (damaged or unsupported format)")
+        plan = mashup.make_plan(a, b, settings.mashup)
+        return {"vocals": a.to_dict(), "beat": b.to_dict(), "plan": plan.to_dict(),
+                "engine": "rubberband" if mashup.has_rubberband() else "atempo"}
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel_job(job_id: str):

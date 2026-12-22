@@ -20,6 +20,7 @@ no quality caps: every feature is free for everyone, and every output is written
 | Settings memory | The last settings are restored at the next start |
 | Audio editor | Cut, keep a part, volume, fade in/out, normalize, join and reorder pieces of input files or separated outputs, with waveform, live preview and undo; nothing changes until you save (also on Android/iOS) |
 | Restore sound (desktop) | Repairs noise, hiss, clicks, mains hum, clipping, muffled sound, room echo and missing highs in old or damaged recordings, with *Repair intensity* and *Natural texture* sliders and an instant original/restored A/B; Maximum adds the Quality Pack's noise and echo models |
+| Mashup (desktop) | One song's vocals on another song's music: both are separated, tempo, beat grid, bar starts and key are detected, the vocals are time-stretched and pitch-shifted with formants kept (Rubber Band) so their bars land on the music's bars, then levelled, given room in the mix and limited. Tempo can follow the music, the vocals or meet in the middle; key automatic, manual or off; vocal timing, level and length adjustable; A/B preview of any part |
 | Naming templates | `{name}`, `{stem}`, `{mode}`, `{preset}`, `{workflow}`, `{format}`, `{sr}`, `{bits}`, `{date}`, `{time}`, `{index}` |
 | Presets | Clean Vocals, Pure Instrumental, Podcast Speech Clarity, Quick Preview, All Stems, Slowed + Reverb, Bass Boost, Speed Up |
 | Logs | Copy or save a full diagnostic report in one click |

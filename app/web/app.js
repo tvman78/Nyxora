@@ -10,6 +10,7 @@ const STEMS = {
   stems: ["vocals", "drums", "bass", "guitar", "piano", "other", "instrumental"],
   tools: ["mix"],
   restore: ["restored"],
+  mashup: ["mashup"],
 };
 const POST_NUM = ["bass_db", "speed", "reverb_mix", "reverb_decay", "denoise", "normalize_target", "vocal_dry", "texture"];
 const POST_BOOL = ["keep_pitch", "dereverb", "residual_cleanup", "trim_silence", "remove_silence", "refine"];
@@ -32,7 +33,9 @@ const media = (url) => (url.startsWith("blob:") ? url : `${url}${url.includes("?
 
 // Engine error texts that the UI has translations for.
 const ERR_TEXT = { "The file could not be read": "err_unreadable", "The file contains no audio": "err_empty",
-  "The file no longer exists": "err_missing", "Not enough memory": "err_memory" };
+  "The file no longer exists": "err_missing", "Not enough memory": "err_memory",
+  "Choose the song whose music": "err_mashup_beat", "A mashup needs two different": "err_mashup_same",
+  "No steady beat was found": "err_mashup_rhythm" };
 function tErr(msg) {
   const hit = Object.keys(ERR_TEXT).find((k) => String(msg).startsWith(k));
   return hit ? t(ERR_TEXT[hit], msg) : msg;
@@ -74,10 +77,27 @@ function tNote(n) {
   if ((m = n.match(/^Restore: missing highs rebuilt above ([\d.]+) kHz/))) return t("rn_air").replace("{n}", m[1]);
   if (n.startsWith("Restore: no damage found")) return t("rn_none");
   if (n.startsWith("Restore: Quality Pack models used")) return t("rn_neural");
+  // Mashup
+  if ((m = n.match(/^Mashup: vocals ([\d.]+ BPM, \S+ \w+); beat ([\d.]+ BPM, \S+ \w+)\./)))
+    return t("mn_info").replace("{a}", tKey(m[1])).replace("{b}", tKey(m[2]));
+  if ((m = n.match(/^Mashup: (vocals|beat) (sped up|slowed down) ([\d.]+)% to ([\d.]+) BPM/)))
+    return t(`mn_${m[1] === "vocals" ? "v" : "b"}${m[2] === "sped up" ? "faster" : "slower"}`).replace("{n}", m[3]).replace("{bpm}", m[4]);
+  if (n.startsWith("Mashup: the tempos are far apart")) return t("mn_far");
+  if ((m = n.match(/^Mashup: vocals shifted ([+-]\d+) semitones \(manual\)/))) return t("mn_shift_manual").replace("{n}", m[1]);
+  if ((m = n.match(/^Mashup: vocals shifted ([+-]\d+) semitones/))) return t("mn_shift").replace("{n}", m[1]);
+  if (n.startsWith("Mashup: the keys already match")) return t("mn_keys_match");
+  if (n.startsWith("Mashup: the key could not be detected")) return t("mn_key_unsure");
+  if (n.startsWith("Mashup: the beat was looped")) return t("mn_looped");
   return n;
 }
+// "C# minor" -> the note name with the mode word in the UI language.
+const tKey = (s) => s.replace(/\b(major|minor)\b/, (w) => t("mx_" + w, w));
 function tMsg(msg) {
   let m;
+  if (msg === "mashup analyse") return t("msg_mx_analyse") + "…";
+  if (msg === "mashup vocals") return t("msg_mx_vocals") + "…";
+  if (msg === "mashup beat") return t("msg_mx_beat") + "…";
+  if (msg.startsWith("mashup stretch") || msg === "mashup mix") return t("msg_mx_mix") + "…";
   if (msg.startsWith("restoring")) return t("msg_restoring", "Repairing the sound") + "…";
   if (msg.startsWith("loading")) return t("msg_loading") + "…";
   if (msg === "separating" || msg.startsWith("chunk")) return t("msg_separating") + (msg.startsWith("chunk") ? ` (${msg.slice(6)})` : "…");
@@ -97,6 +117,7 @@ function applyLang() {
   if (info) { renderPresets(); refreshModels(); showVal($("#speed")); showVal($("#vocal_dry")); showVal($("#texture")); }
   if (info && info.hardware && info.hardware.compute) showDevice(info.hardware);
   if (settings) scheduleEstimate();
+  if (settings && settings.workflow === "mashup") syncMashup(); // option labels and the analysis line
   renderStems(); renderJobs(); renderAbButtons();
   $("#btnPause").textContent = paused ? t("resume", "Resume") : t("pause", "Pause");
 }
@@ -115,6 +136,7 @@ const TASKS = [
   { id: "vocal", icon: "spark", preset: "clean-vocals" },
   { id: "speech", icon: "chat", preset: "podcast-clarity" },
   { id: "restore", icon: "wand", workflow: "restore", stems: ["restored"], desktop: true },
+  { id: "mashup", icon: "merge", workflow: "mashup", stems: ["mashup"], desktop: true },
   { id: "stems", icon: "layers", preset: "all-stems", desktop: true },
   { id: "slowed", icon: "moon", preset: "slowed-reverb" },
   { id: "bass", icon: "speaker", preset: "bass-boost" },
@@ -127,6 +149,7 @@ const TASK_EN = {
   vocal: ["Clean vocals only", "Just the voice, cleaned up"],
   speech: ["Clear up speech", "Podcasts and videos: voice forward, music and noise down"],
   restore: ["Restore sound", "Removes noise, hiss, clicks, hum and echo from old or damaged recordings"],
+  mashup: ["Mashup (2 songs)", "One song's vocals on another song's music, matched in tempo, key and beat"],
   stems: ["Every instrument", "Vocals, drums, bass, guitar, piano and the rest as separate files"],
   slowed: ["Slowed + reverb", "Slower, with a spacious echo"],
   bass: ["Bass boost", "Stronger low end"],
@@ -139,7 +162,7 @@ const taskAvailable = (tk) => !(tk.desktop && window.NyxLocal) && (!tk.preset ||
 function currentTask() {
   const byPreset = TASKS.find((tk) => tk.preset && tk.preset === presetName);
   if (byPreset) return byPreset;
-  const id = { vocals: "split", speech: "speech", stems: "stems", tools: "effects", restore: "restore" }[settings.workflow];
+  const id = { vocals: "split", speech: "speech", stems: "stems", tools: "effects", restore: "restore", mashup: "mashup" }[settings.workflow];
   return TASKS.find((tk) => tk.id === id) || TASKS[0];
 }
 
@@ -168,7 +191,8 @@ function applyTask(tk) {
   if (tk.preset) return applyPreset(tk.preset);
   const base = clone(info.defaults);
   settings = { ...base, workflow: tk.workflow, stems: tk.stems.slice(), mode: settings.mode, output_dir: settings.output_dir,
-    naming: settings.naming, export: settings.export, preset: "custom", restore: settings.restore || base.restore };
+    naming: settings.naming, export: settings.export, preset: "custom", restore: settings.restore || base.restore,
+    mashup: settings.mashup || base.mashup };
   presetName = "custom";
   if (tk.workflow === "tools") { $("#g-advanced").open = true; $("#g-effects").open = true; } // effects are the point here
   syncControls();
@@ -216,6 +240,11 @@ function restoreSettings() {
     settings = { ...pick(d, s), post: pick(d.post, s.post), export: pick(d.export, s.export),
       stems: Array.isArray(s.stems) ? s.stems : d.stems, output_dir: s.output_dir || null, model: d.model };
     if (d.restore) settings.restore = pick(d.restore, s.restore);
+    if (d.mashup) {
+      settings.mashup = pick(d.mashup, s.mashup);
+      if (s.mashup && Number.isInteger(s.mashup.semitones)) settings.mashup.semitones = s.mashup.semitones; // null by default
+      settings.mashup.beat = ""; // the files are not kept between starts
+    }
     if (!info.workflows.includes(settings.workflow)) settings.workflow = d.workflow;
     if (!info.modes.includes(settings.mode)) settings.mode = d.mode;
     if (!info.formats.includes(settings.export.format)) settings.export.format = d.export.format;
@@ -245,7 +274,10 @@ function scheduleEstimate() {
 }
 async function updateEstimate() {
   const el = $("#estimate");
-  const durations = files.map((f) => f.duration).filter((d) => d > 0);
+  // A mashup separates both songs of the pair; every other task processes each file.
+  const used = settings && settings.workflow === "mashup"
+    ? (mashPair() ? files.filter((f) => f.path === mashVocal || f.path === settings.mashup.beat) : []) : files;
+  const durations = used.map((f) => f.duration).filter((d) => d > 0);
   if (!durations.length || !settings) { el.hidden = true; return; }
   const seq = ++estSeq;
   try {
@@ -310,12 +342,14 @@ function renderStems() {
 function syncControls() {
   $$("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.mode));
   $("#modeSec").hidden = settings.workflow === "tools"; // audio tools have no separation quality or stems
-  $("#g-outputs").hidden = ["tools", "restore"].includes(settings.workflow);
+  $("#g-outputs").hidden = ["tools", "restore", "mashup"].includes(settings.workflow);
   $("#g-restore").hidden = settings.workflow !== "restore";
   if (settings.workflow === "restore") {
     const r = settings.restore;
     for (const k of ["strength", "natural"]) { $("#rs_" + k).value = r[k]; showVal($("#rs_" + k)); }
   }
+  $("#g-mashup").hidden = settings.workflow !== "mashup";
+  if (settings.workflow === "mashup") syncMashup();
   // Phones: no neural de-reverb, so the switch is not offered there.
   $("#dereverb").closest("label").hidden = !!window.NyxLocal;
   // Refine layers work on a vocal/instrumental pair; the phone engine does not have them.
@@ -343,6 +377,8 @@ function showVal(el) {
   const out = el.parentElement.querySelector("output");
   if (!out) return;
   if (el.id === "vocal_dry") { out.textContent = v === 0 ? t("vc_natural", "Natural") : `${Math.round(v * 100)}%`; return; }
+  if (el.id === "mx_offset") { out.textContent = v > 0 ? `+${v}` : String(v); return; }
+  if (el.id === "mx_vocal_db") { out.textContent = `${v > 0 ? "+" : ""}${v} dB`; return; }
   out.textContent = el.id === "speed" ? `${v.toFixed(2)}×` : el.id === "bass_db" ? `+${v} dB` : el.id.startsWith("reverb_decay") ? `${v}s` : v === 0 ? t("off", "Off") : Math.round(v * 100) + "%";
 }
 
@@ -375,6 +411,86 @@ function bindControls() {
   $("#skip_empty").onchange = (e) => (settings.skip_empty = e.target.checked);
   // Sound restoration
   for (const k of ["strength", "natural"]) $("#rs_" + k).oninput = (e) => { settings.restore[k] = parseFloat(e.target.value); showVal(e.target); };
+  bindMashup();
+}
+
+// ---------------------------------------------------------------- mashup
+// The job's file gives the vocals, settings.mashup.beat the music. Both are picked from the added files.
+let mashVocal = null, planTimer, planSeq = 0;
+const mashPair = () => {
+  const ok = (p) => files.some((f) => f.path === p);
+  return ok(mashVocal) && ok(settings.mashup.beat) && mashVocal !== settings.mashup.beat;
+};
+
+function syncMashup() {
+  const m = settings.mashup;
+  // Default pair: the selected file (or the first) gives the vocals, the next one the music.
+  if (!files.some((f) => f.path === mashVocal)) mashVocal = files.some((f) => f.path === selected) ? selected : files[0]?.path || null;
+  if (!files.some((f) => f.path === m.beat) || m.beat === mashVocal) m.beat = files.find((f) => f.path !== mashVocal)?.path || "";
+  const enough = files.length >= 2;
+  $("#mxNeed").hidden = enough;
+  $("#mxPair").hidden = !enough;
+  const opts = files.map((f) => `<option value="${escapeHtml(f.path)}">${escapeHtml(f.name)}</option>`).join("");
+  $("#mx_vocals").innerHTML = opts;
+  $("#mx_beat").innerHTML = opts;
+  if (mashVocal) $("#mx_vocals").value = mashVocal;
+  if (m.beat) $("#mx_beat").value = m.beat;
+  $$("#mx_tempo button").forEach((b) => b.classList.toggle("on", b.dataset.v === m.tempo));
+  const semis = (n) => `${n > 0 ? "+" : ""}${n} ${t("mx_semis", "semitones")}`;
+  $("#mx_key").innerHTML = `<option value="auto">${escapeHtml(t("mx_key_auto", "Automatic"))}</option><option value="off">${escapeHtml(t("mx_key_off", "Keep original"))}</option>`
+    + [-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${escapeHtml(semis(n))}</option>`).join("");
+  $("#mx_key").value = Number.isInteger(m.semitones) ? String(m.semitones) : m.key ? "auto" : "off";
+  for (const [id, k] of [["mx_offset", "offset_beats"], ["mx_vocal_db", "vocal_db"], ["mx_duck", "duck"]]) { $("#" + id).value = m[k]; showVal($("#" + id)); }
+  $("#mx_length").value = m.length;
+  schedulePlan();
+}
+
+function schedulePlan() {
+  clearTimeout(planTimer);
+  planTimer = setTimeout(showPlan, 250);
+}
+async function showPlan() {
+  const el = $("#mxInfo");
+  if (settings.workflow !== "mashup" || !mashPair()) { el.textContent = ""; return; }
+  const seq = ++planSeq;
+  el.textContent = t("mx_analysing", "Finding tempo and key…");
+  el.classList.remove("err");
+  try {
+    const r = await api("/api/mashup/plan", { method: "POST", body: { vocals: mashVocal, beat: settings.mashup.beat, settings, preset: "custom" } });
+    if (seq !== planSeq) return;
+    const head = `${t("mx_result", "Result")}: ${r.plan.out_bpm.toFixed(1)} BPM`;
+    el.textContent = [head, ...r.plan.notes.map(tNote)].join(" · ");
+  } catch (e) {
+    if (seq !== planSeq) return;
+    el.textContent = tErr(e.message);
+    el.classList.add("err");
+  }
+}
+
+function bindMashup() {
+  const m = () => settings.mashup;
+  $("#mx_vocals").onchange = (e) => {
+    if (e.target.value === m().beat) m().beat = mashVocal; // picking the other song swaps them
+    mashVocal = e.target.value;
+    syncMashup(); scheduleEstimate();
+  };
+  $("#mx_beat").onchange = (e) => {
+    if (e.target.value === mashVocal) mashVocal = m().beat;
+    m().beat = e.target.value;
+    syncMashup(); scheduleEstimate();
+  };
+  $("#mxSwap").onclick = () => { [mashVocal, m().beat] = [m().beat, mashVocal]; syncMashup(); };
+  $$("#mx_tempo button").forEach((b) => (b.onclick = () => { m().tempo = b.dataset.v; syncMashup(); }));
+  $("#mx_key").onchange = (e) => {
+    const v = e.target.value;
+    m().key = v !== "off";
+    m().semitones = v === "auto" || v === "off" ? null : parseInt(v, 10);
+    schedulePlan();
+  };
+  $("#mx_offset").oninput = (e) => { m().offset_beats = parseInt(e.target.value, 10); showVal(e.target); schedulePlan(); };
+  $("#mx_vocal_db").oninput = (e) => { m().vocal_db = parseFloat(e.target.value); showVal(e.target); };
+  $("#mx_duck").oninput = (e) => { m().duck = parseFloat(e.target.value); showVal(e.target); };
+  $("#mx_length").onchange = (e) => { m().length = e.target.value; };
 }
 
 // ---------------------------------------------------------------- files
@@ -416,6 +532,7 @@ function renderFiles() {
   $("#fileCount").hidden = !files.length;
   $("#filesEmpty").hidden = files.length > 0;
   document.body.classList.toggle("has-files", files.length > 0); // phones: pins "Add to queue" to the bottom
+  if (settings && settings.workflow === "mashup") syncMashup();
   scheduleEstimate();
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -430,6 +547,14 @@ function bindDrop() {
   $("#picker").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
   $("#btnQueue").onclick = async () => {
     if (!files.length) return toast(t("no_files", "Add a file first"));
+    if (settings.workflow === "mashup") {
+      if (!mashPair()) return toast(t("mx_need2", "Add two songs to make a mashup"));
+      try {
+        await api("/api/jobs", { method: "POST", body: { sources: [mashVocal], settings, preset: "custom" } });
+        toast(`1 ${t("added", "added to the queue")}`);
+      } catch (e) { toast(tErr(e.message), 5000); }
+      return;
+    }
     try {
       await api("/api/jobs", { method: "POST", body: { sources: files.map((f) => f.path), settings, preset: "custom" } });
       toast(`${files.length} ${t("added", "added to the queue")}`);
@@ -521,13 +646,15 @@ let ab = { players: {}, active: "original", playing: false };
 function stopAb() { Object.values(ab.players).forEach((a) => { a.pause(); a.src = ""; }); ab = { players: {}, active: "original", playing: false }; }
 
 async function renderPreview() {
+  const mash = settings.workflow === "mashup";
+  if (mash && !mashPair()) return toast(t("mx_need2", "Add two songs to make a mashup"));
   if (!selected) return toast(t("select_file", "Select a file to preview"));
   const start = parseFloat($("#abStart").value) || 0;
   const end = parseFloat($("#abEnd").value) || start + 20;
   $("#abInfo").textContent = t("rendering", "Rendering preview…");
   $("#btnPreview").disabled = true;
   try {
-    const r = await api("/api/preview", { method: "POST", body: { source: selected, start, end, settings, preset: "custom" } });
+    const r = await api("/api/preview", { method: "POST", body: { source: mash ? mashVocal : selected, start, end, settings, preset: "custom" } });
     stopAb();
     for (const [stem, url] of Object.entries(r.urls)) {
       const a = new Audio(media(url));
@@ -547,7 +674,7 @@ async function renderPreview() {
     const empties = Object.entries(r.checks).filter(([, c]) => c.empty).map(([s]) => ts(s));
     $("#abInfo").textContent = `${r.model} · ${fmtTime(r.start)}–${fmtTime(r.end)}${empties.length ? " · " + empties.join(", ") + ": " + t("empty", "empty") : ""} ${notes}`;
     renderAbButtons();
-  } catch (e) { $("#abInfo").textContent = e.message; }
+  } catch (e) { $("#abInfo").textContent = tErr(e.message); }
   $("#btnPreview").disabled = false;
 }
 

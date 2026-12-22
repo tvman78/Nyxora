@@ -53,6 +53,7 @@ def _loaded(model_id: str, device: str) -> bool:
 
 
 RESTORE_DSP = 0.12  # sound repair, seconds per second of audio
+MASHUP_DSP = 0.3    # mashup: analysis, Rubber Band stretch / shift and mixing, per second of one song (measured)
 
 
 def _restore_estimate(duration_s: float, settings: JobSettings, model_pass, steps: list[dict]) -> None:
@@ -64,11 +65,17 @@ def _restore_estimate(duration_s: float, settings: JobSettings, model_pass, step
 
 
 def estimate(duration_s: float, settings: JobSettings) -> dict:
-    """Seconds for one file of the given duration, with the steps that make it up."""
-    from .pipeline import SPEECH_NAMES, choose_model, ensemble_partner, refine_partner
+    """Seconds for one file of the given duration, with the steps that make it up.
+    A mashup counts per song: each one is separated, then stretched and mixed."""
+    from .pipeline import SPEECH_NAMES, _mashup_separation, choose_model, ensemble_partner, refine_partner
     from .separation import runtime
     from .separation.registry import is_available
 
+    if settings.workflow == "mashup":
+        e = estimate(duration_s, _mashup_separation(settings))
+        e["steps"].append({"step": "mashup", "model": "", "seconds": round(duration_s * MASHUP_DSP, 1)})
+        e["seconds"] = round(sum(s["seconds"] for s in e["steps"]), 1)
+        return e
     device = runtime.device()
     steps: list[dict] = []
     loaded: set[str] = set()

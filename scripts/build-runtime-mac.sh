@@ -80,5 +80,5 @@ if [ "$CROSS" = 1 ]; then
   exit 0
 fi
 
-PYTHONNOUSERSITE=1 "$PY" -I -c "import nyxora, numpy, scipy, soundfile, fastapi, uvicorn, imageio_ffmpeg; print('runtime ok', nyxora.__version__, numpy.__version__)"
+PYTHONNOUSERSITE=1 "$PY" -I -c "import nyxora, nyxora.mashup, nyxora.restore, numpy, scipy, soundfile, fastapi, uvicorn, imageio_ffmpeg; print('runtime ok', nyxora.__version__, numpy.__version__)"
 du -sh "$RUNTIME"

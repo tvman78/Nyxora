@@ -39,9 +39,15 @@ class Job:
     paused_at: float | None = None
     cancel: CancelToken = field(default_factory=CancelToken, repr=False)
 
+    @property
+    def name(self) -> str:
+        if self.settings.workflow == "mashup" and self.settings.mashup.beat:
+            return f"{Path(self.source).name} × {Path(self.settings.mashup.beat).name}"
+        return Path(self.source).name
+
     def to_dict(self) -> dict:
         return {
-            "id": self.id, "source": self.source, "name": Path(self.source).name, "state": self.state,
+            "id": self.id, "source": self.source, "name": self.name, "state": self.state,
             "progress": round(self.progress, 4), "message": self.message,
             "paused": self.state == "running" and self.cancel.paused,
             "estimate": None if self.estimate is None else round(self.estimate, 1), "device": self.device,
@@ -89,6 +95,10 @@ def _estimate(job: Job) -> tuple[float | None, str | None]:
         if duration <= 0:
             return None, None
         e = estimate(duration, job.settings)
+        if job.settings.workflow == "mashup" and job.settings.mashup.beat:  # the second song is separated too
+            other = float(probe(Path(job.settings.mashup.beat)).get("duration") or 0)
+            if other > 0:
+                e["seconds"] += estimate(other, job.settings)["seconds"]
         return e["seconds"], e["device"]
     except Exception:
         log.debug("estimate failed", exc_info=True)
